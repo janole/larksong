@@ -1,16 +1,16 @@
-// What the tune check and `pnpm run level` measure in the page: a score's notes against its
+// What the render check and `pnpm run level` measure in the page: a score's notes against its
 // instruments' ranges, its level after the limiter, its quietest bar, whether two renders give the
-// same samples, and the trim that brings it to the target level; and for recipes, that each
-// compiles, survives its link and reproduces the library tune it was written from. The thresholds live in the tools.
+// same samples, and the trim that brings it to the target level. The checks that need no audio are
+// in check-data.ts, which runs in Node.
 
 import { blocks, references } from "./blocks/index.ts";
-import type { Mode } from "./harmony.ts";
-import { modes, pitchClass, tonicName } from "./harmony.ts";
+import type { Meter, Mode } from "./harmony.ts";
+import { meters, modes, pitchClass, tonicName } from "./harmony.ts";
 import { library } from "./library/index.ts";
 import { compileScore } from "./notation.ts";
 import { stepOffset } from "./player.ts";
-import type { Meter, Progression, Recipe, WrittenMelody } from "./recipe.ts";
-import { compile, decodeRecipe, encodeRecipe, meters, progressionBars } from "./recipe.ts";
+import type { Progression, Recipe, WrittenMelody } from "./recipe.ts";
+import { compile, progressionBars } from "./recipe.ts";
 import { levels, renderScore } from "./render.ts";
 import type { Score } from "./score.ts";
 import { ranges } from "./voices.ts";
@@ -160,49 +160,10 @@ export function differences(a: Score, b: Score, allowed: Readonly<Partial<Record
     return found;
 }
 
-/** A recipe's findings: `reference` is true in the recipe's own key, where its style's trim must hit the target. */
-export interface RecipeReport extends TuneReport {
-    reference: boolean;
-}
-
-// A reference recipe in its own key and in two others of the same mode, a fourth and a sixth up.
-function keyVariants(recipe: Recipe): Recipe[]
+/** A reference recipe in its own key and in two others of its mode, a fourth and a sixth up. */
+export function keyVariants(recipe: Recipe): Recipe[]
 {
     return [0, 5, 9].map(shift => ({ ...recipe, key: { ...recipe.key, tonic: shift === 0 ? recipe.key.tonic : tonicName(pitchClass(recipe.key.tonic) + shift) } }));
-}
-
-/** Compiles, round-trips and measures every reference recipe in three keys, and lists styles without a reference. */
-export async function inspectRecipes(): Promise<{ reports: RecipeReport[]; problems: string[] }>
-{
-    const problems = blocks.styles.filter(style => !references.some(reference => reference.recipe.style === style.id)).map(style => `style ${style.id} has no reference recipe`);
-    const reports: RecipeReport[] = [];
-    for (const { recipe: own, reproduces, differs } of references)
-    {
-        for (const [index, recipe] of keyVariants(own).entries())
-        {
-            const reference = index === 0;
-            let score: Score;
-            try
-            {
-                score = compile(recipe, blocks);
-            }
-            catch (error)
-            {
-                problems.push(`${encodeRecipe(recipe)} does not compile: ${String(error)}`);
-                continue;
-            }
-            const report = await inspect(score);
-            if (JSON.stringify(decodeRecipe(score.id)) !== JSON.stringify(recipe)) {report.problems.push("its link does not decode to the same recipe");}
-            if (reference && reproduces !== undefined)
-            {
-                const tune = library.find(entry => entry.id === reproduces);
-                if (tune) {report.problems.push(...differences(score, tune, differs).map(difference => `differs from ${tune.id}: ${difference}`));}
-                else {report.problems.push(`reproduces "${reproduces}", which is not in the library`);}
-            }
-            reports.push({ ...report, reference });
-        }
-    }
-    return { reports, problems };
 }
 
 /** The trim per style that brings its reference recipe to the target RMS. */
@@ -224,9 +185,8 @@ function degreeTerm(mode: Mode, semitones: number): string
     return term + (octave > 0 ? "'".repeat(octave) : ",".repeat(-octave));
 }
 
-// A stand-in melody for a progression that has no written one in the style's meter: each chord's
-// root, third, fifth and third, a beat each, so a pairing compiles and sounds with a lead.
-function guideMelody(progression: Progression, meter: Meter): WrittenMelody
+/** A stand-in melody for a progression that has no written one in the style's meter: each chord's root, third, fifth and third, a beat each, so a pairing compiles and sounds with a lead. */
+export function guideMelody(progression: Progression, meter: Meter): WrittenMelody
 {
     const { bar, beat } = meters[meter];
     const line = progressionBars(progression).map(chords => chords.flatMap(chord =>
@@ -281,4 +241,73 @@ export async function inspectPairing(pairing: Pairing): Promise<RenderReport>
     }
     const { report } = await examine(score);
     return { ...report, id };
+}
+
+// The render check's limits. The level window and the peak limit hold for every tune; a trim is
+// stale when its tune no longer renders within 1 % of the target RMS; a bar quieter than about
+// -46 dBFS counts as silent; and two renders may differ by a few float32 steps, since Chromium's
+// oscillators are not bit-exact, but by nothing above -120 dBFS.
+const rmsWindow = [0.05, 0.08] as const;
+const peakLimit = 0.5;
+const silentBar = 0.005;
+const trimTolerance = 0.01;
+const sameSamples = 1e-6;
+// A pairing carries a stand-in melody whose notes meet the accompaniment's by chance, and the
+// limiter (threshold 0.5, 3 ms attack) lets the odd transient through: allow it that much overshoot.
+const pairingPeakLimit = 0.52;
+
+// What is wrong with one render report, by the render check's limits.
+function judge(report: RenderReport & { difference?: number }, peak: number, onTarget: boolean): string[]
+{
+    const found = [...report.problems];
+    if (found.some(problem => problem.startsWith("does not compile"))) {return found;}
+    if (report.rms < rmsWindow[0] || report.rms > rmsWindow[1]) {found.push(`RMS ${report.rms.toFixed(4)} is outside ${rmsWindow.join(" to ")}`);}
+    if (report.peak > peak) {found.push(`peak ${report.peak.toFixed(3)} is above ${String(peak)}`);}
+    if (report.quietestRms < silentBar) {found.push(`bar ${String(report.quietestBar)} is silent (RMS ${report.quietestRms.toFixed(5)})`);}
+    if (onTarget && Math.abs(report.rms / targetRms - 1) > trimTolerance) {found.push(`trim is stale: RMS ${report.rms.toFixed(4)}, wants ${String(targetRms)}; run pnpm run level`);}
+    if (report.difference !== undefined && !(report.difference <= sameSamples)) {found.push(`two renders differ by up to ${String(report.difference)}`);}
+    return found;
+}
+
+/**
+ * The render check, one render at a time so it stays light: every library tune and every style's
+ * reference recipe in three keys rendered twice (in level, no silent bar, trim on target, the same
+ * samples twice), and with `pairings` every pairing with a stand-in melody once. Logs a line per
+ * tune as it goes, so it can be run from the console of the built page in any Chromium browser.
+ */
+export async function renderCheck(options: { pairings?: boolean } = {}): Promise<{ lines: string[]; failures: string[] }>
+{
+    const lines: string[] = [];
+    const failures: string[] = [];
+    const record = (report: RenderReport & { difference?: number }, problems: readonly string[]): void =>
+    {
+        const differ = report.difference === undefined ? "" : `  renders differ ${report.difference.toExponential(1)}`;
+        const line = `${report.id}: peak ${report.peak.toFixed(3)}  RMS ${report.rms.toFixed(4)}  quietest bar ${String(report.quietestBar)} ${report.quietestRms.toFixed(4)}${differ}${problems.length > 0 ? `  FAILS: ${problems.join("; ")}` : ""}`;
+        lines.push(line);
+        console.log(line);
+        failures.push(...problems.map(problem => `${report.id}: ${problem}`));
+    };
+    for (const score of library)
+    {
+        const report = await inspect(score);
+        record(report, judge(report, peakLimit, true));
+    }
+    for (const { recipe: own } of references)
+    {
+        for (const [index, recipe] of keyVariants(own).entries())
+        {
+            const report = await inspect(compile(recipe, blocks));
+            record(report, judge(report, peakLimit, index === 0));
+        }
+    }
+    if (options.pairings)
+    {
+        for (const pairing of pairings())
+        {
+            const report = await inspectPairing(pairing);
+            record(report, judge(report, pairingPeakLimit, false));
+        }
+    }
+    console.log(failures.length > 0 ? `Render check failed:\n${failures.join("\n")}` : "Render check passed.");
+    return { lines, failures };
 }

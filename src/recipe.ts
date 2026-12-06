@@ -9,12 +9,14 @@
 // as "[R 5]". A melody's term is a scale degree from 1 to 7, with "#" or "b" in front for a note
 // outside the mode. Each "'" after a term lifts it an octave and each "," lowers it.
 
-import type { Chord, Key, Mode } from "./harmony.ts";
-import { degreeOffset, keyName, noteName, parseChord, pitchClass } from "./harmony.ts";
+import type { Chord, Key, Meter, Mode } from "./harmony.ts";
+import { degreeOffset, keyName, meters, noteName, parseChord, pitchClass } from "./harmony.ts";
+import type { Density, MelodyNote } from "./melody.ts";
+import { densities, generateMelody } from "./melody.ts";
 import type { LineTrack, Score, Track } from "./score.ts";
 
-/** A melody: a written melody's id, or the seed (0 to 2³² − 1) the generator makes one from. */
-export type Melody = { written: string } | { seed: number };
+/** A melody: a written melody's id, or the seed (0 to 2³² − 1) and density the generator makes one from. */
+export type Melody = { written: string } | { seed: number; density: Density };
 
 /** A tune named by its parts. The tempo is whole beats per minute. */
 export interface Recipe {
@@ -24,16 +26,6 @@ export interface Recipe {
     tempo: number;
     melody: Melody;
 }
-
-/** The meters a style can have. */
-export type Meter = "3/4" | "4/4" | "6/8";
-
-/** Steps per bar and steps per felt beat (a dotted quarter in 6/8), in sixteenths. */
-export const meters: Readonly<Record<Meter, { bar: number; beat: number }>> = {
-    "3/4": { bar: 12, beat: 4 },
-    "4/4": { bar: 16, beat: 4 },
-    "6/8": { bar: 12, beat: 6 },
-};
 
 /** A chord progression in a mode, in any key: one roman numeral per bar, or two joined by "-" for half a bar each. */
 export interface Progression {
@@ -263,32 +255,55 @@ function leadTrack(lead: LeadPart, melody: WrittenMelody, key: Key, bars: number
     return { ...mix, line: line.join(" | ") };
 }
 
+// A generated melody as the lead plays it: its notes are already in the lead's range.
+function rolledTrack(lead: LeadPart, bars: readonly (readonly MelodyNote[])[]): LineTrack
+{
+    const { range: _range, ...mix } = lead;
+    const line = bars.map(bar => bar.map(({ note, length }) => `${note === null ? "_" : noteName(note)}:${String(length)}`).join(" "));
+    return { ...mix, line: line.join(" | ") };
+}
+
 /** Compiles a recipe from the blocks to a score; throws on anything that doesn't fit together. */
 export function compile(recipe: Recipe, blocks: Blocks): Score
 {
     const style = find(blocks.styles, recipe.style, "style");
     const progression = find(blocks.progressions, recipe.progression, "progression");
-    if (!("written" in recipe.melody)) {throw new Error("a seeded melody needs the melody generator, which isn't written yet");}
-    const melody = find(blocks.melodies, recipe.melody.written, "melody");
     if (recipe.key.mode !== progression.mode) {throw new Error(`progression ${progression.id} is in ${progression.mode}, not ${recipe.key.mode}`);}
-    if (melody.progression !== progression.id) {throw new Error(`melody ${melody.id} is written over ${melody.progression}, not ${progression.id}`);}
-    if (melody.meter !== style.meter) {throw new Error(`melody ${melody.id} is in ${melody.meter}, style ${style.id} in ${style.meter}`);}
     if (recipe.tempo < style.tempo[0] || recipe.tempo > style.tempo[1]) {throw new Error(`style ${style.id} plays at ${String(style.tempo[0])} to ${String(style.tempo[1])} BPM, not ${String(recipe.tempo)}`);}
     const meter = meters[style.meter];
     const bars = progressionBars(progression);
     const tonic = pitchClass(recipe.key.tonic);
+    let lead: LineTrack;
+    let name: string;
+    let about: string;
+    if ("written" in recipe.melody)
+    {
+        const melody = find(blocks.melodies, recipe.melody.written, "melody");
+        if (melody.progression !== progression.id) {throw new Error(`melody ${melody.id} is written over ${melody.progression}, not ${progression.id}`);}
+        if (melody.meter !== style.meter) {throw new Error(`melody ${melody.id} is in ${melody.meter}, style ${style.id} in ${style.meter}`);}
+        lead = leadTrack(style.lead, melody, recipe.key, bars.length);
+        name = melody.name;
+        about = `the ${melody.name} melody`;
+    }
+    else
+    {
+        const { seed, density } = recipe.melody;
+        lead = rolledTrack(style.lead, generateMelody({ bars, tonic, mode: progression.mode, meter: style.meter, range: style.lead.range, density, seed }));
+        name = `Seed ${seed.toString(36)}`;
+        about = `a ${density} melody rolled from seed ${seed.toString(36)}`;
+    }
     const tracks: Track[] = [
-        leadTrack(style.lead, melody, recipe.key, bars.length),
+        lead,
         ...style.tracks.map(part => "drum" in part ? part : patternTrack(part, bars, sectionEnds(progression), tonic, meter.bar)),
     ];
     return {
         id: encodeRecipe(recipe),
-        name: melody.name,
+        name,
         style: style.name,
         key: keyName(recipe.key),
         tempo: recipe.tempo,
         meter: style.meter,
-        blurb: `A recipe: the ${style.name} style over the ${progression.name} progression (${progression.mood}), with the ${melody.name} melody.`,
+        blurb: `A recipe: the ${style.name} style over the ${progression.name} progression (${progression.mood}), with ${about}.`,
         bars: bars.length,
         stepsPerBar: meter.bar,
         stepSeconds: 60 / recipe.tempo / meter.beat,
@@ -308,7 +323,7 @@ const modeLetters: Readonly<Record<Mode, string>> = { major: "M", minor: "m", do
 const idPattern = /^[a-z0-9-]+$/;
 const maxSeed = 0xFF_FF_FF_FF;
 
-/** A recipe as a short URL-safe string, e.g. "1.smusic-box-waltz.pmothlight.kem.t84.wmothlight". */
+/** A recipe as a short URL-safe string, e.g. "1.smusic-box-waltz.pmothlight.kem.t84.wmothlight", or with a seed and density, "….r2s8f.dm". */
 export function encodeRecipe(recipe: Recipe): string
 {
     for (const id of [recipe.style, recipe.progression, ...("written" in recipe.melody ? [recipe.melody.written] : [])])
@@ -318,8 +333,9 @@ export function encodeRecipe(recipe: Recipe): string
     if (!Number.isInteger(recipe.tempo) || recipe.tempo <= 0) {throw new Error(`tempo ${String(recipe.tempo)} is not a whole number of beats`);}
     if ("seed" in recipe.melody && !(Number.isInteger(recipe.melody.seed) && recipe.melody.seed >= 0 && recipe.melody.seed <= maxSeed)) {throw new Error(`seed ${String(recipe.melody.seed)} is not a whole number from 0 to ${String(maxSeed)}`);}
     pitchClass(recipe.key.tonic);
-    const melody = "written" in recipe.melody ? `w${recipe.melody.written}` : `r${recipe.melody.seed.toString(36)}`;
-    return [version, `s${recipe.style}`, `p${recipe.progression}`, `k${recipe.key.tonic.replace("#", "s")}${modeLetters[recipe.key.mode]}`, `t${String(recipe.tempo)}`, melody].join(".");
+    const melody = "written" in recipe.melody ? [`w${recipe.melody.written}`] : [`r${recipe.melody.seed.toString(36)}`, `d${recipe.melody.density.charAt(0)}`];
+    if ("seed" in recipe.melody && !densities.includes(recipe.melody.density)) {throw new Error(`density "${recipe.melody.density}" is not one of ${densities.join(", ")}`);}
+    return [version, `s${recipe.style}`, `p${recipe.progression}`, `k${recipe.key.tonic.replace("#", "s")}${modeLetters[recipe.key.mode]}`, `t${String(recipe.tempo)}`, ...melody].join(".");
 }
 
 // The key a link's "k" field names, e.g. "csm" for C# minor.
@@ -331,10 +347,12 @@ function decodeKey(field: string): Key
     return { tonic: `${tonic}${accidental === "s" ? "#" : accidental ?? ""}`, mode };
 }
 
-// The melody a link's "w" or "r" field names.
-function decodeMelody(written: string | undefined, seed: string | undefined): Melody
+// The melody a link's "w" field names, or its "r" and "d" fields (seed and density's first letter).
+function decodeMelody(written: string | undefined, seed: string | undefined, letter: string | undefined): Melody
 {
     if ((written === undefined) === (seed === undefined)) {throw new Error("a recipe link needs a melody or a seed");}
+    if (seed !== undefined && letter === undefined) {throw new Error("a seeded recipe link needs a density");}
+    if (seed === undefined && letter !== undefined) {throw new Error("a recipe link has a density only with a seed");}
     if (written !== undefined)
     {
         if (!idPattern.test(written)) {throw new Error(`bad melody id "${written}"`);}
@@ -342,7 +360,9 @@ function decodeMelody(written: string | undefined, seed: string | undefined): Me
     }
     const value = Number.parseInt(seed ?? "", 36);
     if (!/^[0-9a-z]{1,7}$/.test(seed ?? "") || value > maxSeed) {throw new Error(`bad seed "${seed ?? ""}"`);}
-    return { seed: value };
+    const density = densities.find(name => name.charAt(0) === letter);
+    if (density === undefined) {throw new Error(`bad density "${letter ?? ""}"`);}
+    return { seed: value, density };
 }
 
 /** The recipe a string from `encodeRecipe` names; throws on a string that isn't one. */
@@ -352,11 +372,11 @@ export function decodeRecipe(text: string): Recipe
     if (head !== version) {throw new Error(`recipe link version "${head ?? ""}" is not ${version}`);}
     const values = new Map(fields.map(field => [field.charAt(0), field.slice(1)]));
     if (values.size !== fields.length) {throw new Error("a recipe link field appears twice");}
-    if ([...values.keys()].some(tag => !"spktwr".includes(tag) || tag === "")) {throw new Error("a recipe link has an unknown field");}
+    if ([...values.keys()].some(tag => !"spktwrd".includes(tag) || tag === "")) {throw new Error("a recipe link has an unknown field");}
     const style = values.get("s") ?? "";
     const progression = values.get("p") ?? "";
     const tempo = values.get("t") ?? "";
     if (!idPattern.test(style) || !idPattern.test(progression)) {throw new Error("a recipe link needs a style and a progression");}
     if (!/^[1-9]\d*$/.test(tempo)) {throw new Error("a recipe link needs a tempo");}
-    return { style, progression, key: decodeKey(values.get("k") ?? ""), tempo: Number(tempo), melody: decodeMelody(values.get("w"), values.get("r")) };
+    return { style, progression, key: decodeKey(values.get("k") ?? ""), tempo: Number(tempo), melody: decodeMelody(values.get("w"), values.get("r"), values.get("d")) };
 }

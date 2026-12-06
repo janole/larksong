@@ -4,10 +4,10 @@ import { eveningWalk } from "./evening-walk.ts";
 import { mothlight } from "./mothlight.ts";
 import { overTheLogBridge } from "./over-the-log-bridge.ts";
 import { theAqueduct } from "./the-aqueduct.ts";
-import trimData from "./trims.json";
+import trimData from "./trims.json" with { type: "json" };
 import { walledTown } from "./walled-town.ts";
 
-// Written by `pnpm run level`, never by hand; the tune check fails when one is stale.
+// Written by `pnpm run level`, never by hand; the render check fails when one is stale.
 const trims: Readonly<Partial<Record<string, number>>> = trimData;
 
 const written: readonly WrittenScore[] = [cloakAndLantern, overTheLogBridge, mothlight, walledTown, theAqueduct, eveningWalk];

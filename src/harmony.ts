@@ -1,5 +1,15 @@
-// The music theory a recipe needs, as small tables: modes, keys, scale degrees and the diatonic
-// triads that roman numerals name.
+// The music theory a recipe needs, as small tables: meters, modes, keys, scale degrees and the
+// diatonic triads that roman numerals name.
+
+/** The meters a style can have. */
+export type Meter = "3/4" | "4/4" | "6/8";
+
+/** Steps per bar and steps per felt beat (a dotted quarter in 6/8), in sixteenths. */
+export const meters: Readonly<Record<Meter, { bar: number; beat: number }>> = {
+    "3/4": { bar: 12, beat: 4 },
+    "4/4": { bar: 16, beat: 4 },
+    "6/8": { bar: 12, beat: 6 },
+};
 
 /** The modes a progression can be written in. */
 export type Mode = "major" | "minor" | "dorian" | "mixolydian";

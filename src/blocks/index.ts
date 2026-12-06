@@ -3,7 +3,7 @@ import type { Blocks, Recipe } from "../recipe.ts";
 import { melodies } from "./melodies.ts";
 import { progressions } from "./progressions.ts";
 import { styles } from "./styles.ts";
-import trimData from "./trims.json";
+import trimData from "./trims.json" with { type: "json" };
 
 // Written by `pnpm run level` from each style's reference recipe, never by hand.
 const trims: Readonly<Partial<Record<string, number>>> = trimData;
@@ -11,7 +11,7 @@ const trims: Readonly<Partial<Record<string, number>>> = trimData;
 /** Every block a recipe can name, and each style's trim. */
 export const blocks: Blocks = { styles, progressions, melodies, trims };
 
-/** A recipe the tune check plays, and the library tune it must reproduce note for note, if any. */
+/** A recipe the checks play, and the library tune it must reproduce note for note, if any. */
 export interface Reference {
     recipe: Recipe;
     reproduces?: string;
@@ -34,7 +34,7 @@ const labTunes: readonly (readonly [string, string, string, Mode, number])[] = [
     ["cosy-guitar", "evening-walk", "g", "major", 100],
 ];
 
-/** One recipe per style: its trim is levelled on it, and the tune check plays it in its own key and two others. Each plays its lab tune again. */
+/** One recipe per style: its trim is levelled on it, and the checks play it in its own key and two others. Each plays its lab tune again. */
 export const references: readonly Reference[] = labTunes.map(([style, tune, tonic, mode, tempo]) => ({
     recipe: { style, progression: tune, key: { tonic, mode }, tempo, melody: { written: tune } },
     reproduces: tune,
