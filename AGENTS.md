@@ -12,8 +12,9 @@ pnpm run ok  # => build + typecheck + lint:fix + test
 data check (`tools/check-data.mjs`), in Node with no browser and no audio, in
 about half a minute: every library tune, reference recipe and pairing of style
 and progression compiles in range, links round-trip, references reproduce
-their library tunes, trim files match, and the melody generator's rules hold
-over 1,000 seeds per style and progression. Levels need a render, which is
+their library tunes, trim files match, the melody generator's rules hold
+over 1,000 seeds per style and progression, and the workshop's dice keep
+their locks and make recipes that compile. Levels need a render, which is
 heavy: the render check (`pnpm run test:render`, or `await
 larksong.renderCheck()` in the console of the built page) is run by hand, by
 the operator or when a change touches sound, instruments, mix or trims; do

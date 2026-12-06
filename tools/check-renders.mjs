@@ -7,11 +7,13 @@ import { openApp } from "./page.mjs";
 // whether two renders give the same samples. What it covers is listed in src/check.ts.
 
 const pairings = process.argv.includes("--pairings");
+// `--rolled` checks 200 recipes rolled whole at the trim the workshop measures for each.
+const rolled = process.argv.includes("--rolled") ? 200 : 0;
 const { browser, page, errors } = await openApp();
 let failures;
 try
 {
-    const result = await page.evaluate(options => window.larksong.renderCheck(options), { pairings });
+    const result = await page.evaluate(options => window.larksong.renderCheck(options), { pairings, rolled });
     for (const line of result.lines) console.log(line);
     failures = [...result.failures, ...errors.map(error => `page error: ${error}`)];
 }

@@ -1,18 +1,24 @@
 // The library page: every tune in a table grouped by style, a filter and a search over it, one
 // tune playing at a time with its roll and the bar now sounding, and the tune in the URL
 // (`#tune=<id>`), and a verdict per tune (keep, maybe or drop, with a remark) that exports as
-// text. A `window.larksong` handle lets checks render, inspect and level tunes and recipes.
+// text. The workshop beside it puts a recipe together by hand or by dice, plays it levelled by an
+// offline render, and keeps it in the URL (`#recipe=<link>`). A `window.larksong` handle lets
+// checks render, inspect and level tunes and recipes.
 
 import { blocks } from "./blocks/index.ts";
-import { inspect, levelStyleTrims, levelTrim, renderCheck, targetRms } from "./check.ts";
+import { inspect, levelStyleTrims, levelTrim, renderCheck, rolledTrim, targetRms } from "./check.ts";
 import { library } from "./library/index.ts";
 import { Player } from "./player.ts";
 import type { Rating, Verdict } from "./ratings.ts";
 import { formatRatings, loadRatings, oneLine, parseRatings, saveRatings, verdicts } from "./ratings.ts";
+import type { Recipe } from "./recipe.ts";
 import { compile, decodeRecipe, encodeRecipe } from "./recipe.ts";
 import { measure } from "./render.ts";
 import { drawRoll } from "./roll.ts";
 import type { Score } from "./score.ts";
+import type { Part } from "./workshop.ts";
+import { libraryEntry, parts, rolledRecipes, rollRecipe } from "./workshop.ts";
+import { WorkshopControls } from "./workshop-view.ts";
 
 const player = new Player();
 
@@ -47,7 +53,21 @@ const ui = {
     verdictsStatus: element("#verdicts-status", HTMLElement),
     copyVerdicts: element("#copy-verdicts", HTMLButtonElement),
     importVerdicts: element("#import-verdicts", HTMLButtonElement),
+    library: element("#library", HTMLElement),
+    workshop: element("#workshop", HTMLElement),
+    rollAll: element("#roll-all", HTMLButtonElement),
+    recipeLink: element("#recipe-link", HTMLElement),
+    copyLink: element("#copy-link", HTMLButtonElement),
+    openEntry: element("#open-entry", HTMLButtonElement),
+    workshopStatus: element("#workshop-status", HTMLElement),
+    entryDialog: element("#entry-dialog", HTMLDialogElement),
+    entryPath: element("#entry-path", HTMLElement),
+    entryName: element("#entry-name", HTMLInputElement),
+    entryText: element("#entry-text", HTMLTextAreaElement),
+    entryStatus: element("#entry-status", HTMLElement),
+    copyEntry: element("#copy-entry", HTMLButtonElement),
 };
+const viewButtons = [...document.querySelectorAll<HTMLButtonElement>(".view")];
 const verdictButtons = [...ui.rate.querySelectorAll<HTMLButtonElement>(".verdict")];
 
 const styles = [...new Set(library.map(score => score.style))];
@@ -61,6 +81,21 @@ const ratings = loaded.ratings;
 // False once the browser refuses storage: verdicts then last only the visit, and the dialog says so.
 let stored = loaded.stored;
 let unratedFirst = false;
+let view: "library" | "workshop" = "library";
+// The workshop's tune, compiled at its style's trim; it plays at the trim its render measures.
+let workshopScore: Score | null = null;
+// Measured trims of rolled tunes by recipe link, and the one render under way, if any.
+const rolledTrims = new Map<string, number>();
+let levelling: Promise<unknown> | null = null;
+// The recipe link of the workshop tune that plays once its render is done.
+let pendingPlay: string | null = null;
+const workshop = new WorkshopControls(blocks, setRecipe);
+
+/** The tune in hand: the one playing, else the one selected in the view on screen. */
+function inHand(): Score | null
+{
+    return player.score ?? (view === "workshop" ? workshopScore : selected);
+}
 
 /** One pass of a tune, as m:ss. */
 function length(score: Score): string
@@ -192,15 +227,17 @@ function select(score: Score): void
 
 function play(score: Score): void
 {
+    pendingPlay = null;
     select(score);
     player.play(score);
     update();
 }
 
-/** Plays a tune, or stops it when it is the one playing. */
+/** Plays a tune, or stops it when it is the one playing; a workshop tune is levelled first. */
 function toggle(score: Score): void
 {
-    if (player.score === score) {player.stop();}
+    if (player.score?.id === score.id) {player.stop();}
+    else if (score === workshopScore) {void playRolled(score);}
     else {play(score);}
     update();
 }
@@ -215,7 +252,7 @@ function update(): void
         row.querySelector("button")?.setAttribute("aria-label", `${score === playing ? "Stop" : "Play"} ${score.name}`);
         showRating(row, ratings.get(score.id));
     }
-    const shown = playing ?? selected;
+    const shown = inHand();
     if (shown && shown !== shownInPanel)
     {
         ui.roll.hidden = false;
@@ -234,7 +271,17 @@ function update(): void
         document.title = `${shown.name} · Larksong`;
     }
     showPanelRating(shown);
-    if (!playing) {ui.bar.textContent = shown ? `${String(shown.bars)} bars, ${length(shown)}` : "";}
+    showEntryButton();
+    if (pendingPlay !== null && !playing) {ui.bar.textContent = "Levelling…";}
+    else if (!playing) {ui.bar.textContent = shown ? `${String(shown.bars)} bars, ${length(shown)}` : "";}
+}
+
+// A workshop tune exports as a library entry once it is kept.
+function showEntryButton(): void
+{
+    const kept = workshopScore !== null && ratings.get(workshopScore.id)?.verdict === "keep";
+    ui.openEntry.disabled = !kept;
+    ui.openEntry.title = kept ? "This tune as a library file" : "Keep this tune (Y) to export it as a library entry";
 }
 
 // The verdict buttons and the remark for the tune in the panel.
@@ -266,7 +313,7 @@ function store(): void
 /** Gives the tune in the panel a verdict, or takes it back (with its remark) when it is the verdict it has. */
 function rate(verdict: Verdict): void
 {
-    const score = player.score ?? selected;
+    const score = inHand();
     if (!score) {return;}
     const rating = ratings.get(score.id);
     if (rating?.verdict === verdict) {ratings.delete(score.id);}
@@ -278,7 +325,7 @@ function rate(verdict: Verdict): void
 
 function setRemark(): void
 {
-    const score = player.score ?? selected;
+    const score = inHand();
     const rating = score ? ratings.get(score.id) : undefined;
     if (!score || !rating) {return;}
     ratings.set(score.id, { ...rating, remark: oneLine(ui.remark.value) });
@@ -326,6 +373,166 @@ function importVerdicts(): void
     ui.verdictsStatus.textContent = parts.join(" ");
 }
 
+// Levels a workshop tune with one offline render, one render at a time; null when `wanted` says
+// it is no longer needed before its turn comes.
+async function levelled(score: Score, wanted: () => boolean): Promise<Score | null>
+{
+    for (;;)
+    {
+        const trim = rolledTrims.get(score.id);
+        if (trim !== undefined) {return { ...score, trim };}
+        if (!wanted()) {return null;}
+        if (levelling)
+        {
+            await levelling.catch(() => undefined);
+            continue;
+        }
+        const render = rolledTrim(score)
+            .then(found => { rolledTrims.set(score.id, found); })
+            .finally(() => { levelling = null; });
+        levelling = render;
+        await render;
+    }
+}
+
+/** Plays a workshop tune once its render has levelled it; the tune playing before goes on until then. */
+async function playRolled(score: Score): Promise<void>
+{
+    pendingPlay = score.id;
+    update();
+    try
+    {
+        const ready = await levelled(score, () => pendingPlay === score.id);
+        if (ready && pendingPlay === score.id) {player.play(ready);}
+    }
+    catch (error)
+    {
+        ui.workshopStatus.textContent = `This tune wouldn't render: ${String(error)}`;
+    }
+    if (pendingPlay === score.id) {pendingPlay = null;}
+    update();
+}
+
+// True while a workshop tune plays or waits to.
+function workshopPlaying(): boolean
+{
+    return pendingPlay !== null || (player.score !== null && !library.includes(player.score));
+}
+
+/** Takes the recipe the workshop's controls hold: compiles it, puts its link in the URL, and plays it when a workshop tune was playing, else levels it ahead. */
+function setRecipe(recipe: Recipe): void
+{
+    let score: Score;
+    try
+    {
+        score = compile(recipe, blocks);
+    }
+    catch (error)
+    {
+        ui.workshopStatus.textContent = `This recipe doesn't compile: ${String(error)}`;
+        return;
+    }
+    workshopScore = score;
+    ui.workshopStatus.textContent = "";
+    ui.recipeLink.textContent = score.id;
+    if (view === "workshop" && location.hash !== `#recipe=${score.id}`) {history.replaceState(null, "", `#recipe=${score.id}`);}
+    if (workshopPlaying()) {void playRolled(score);}
+    else {levelled(score, () => workshopScore === score).catch(() => undefined);}
+    update();
+}
+
+// Opens the recipe a link names in the workshop; it waits for Play unless a tune is playing.
+function recipeFromLink(link: string): void
+{
+    if (workshopScore?.id === link)
+    {
+        setView("workshop");
+        return;
+    }
+    let recipe: Recipe;
+    try
+    {
+        recipe = decodeRecipe(link);
+        compile(recipe, blocks);
+    }
+    catch (error)
+    {
+        setView("workshop");
+        ui.workshopStatus.textContent = `The link names no tune the blocks can make (${String(error)}).`;
+        return;
+    }
+    const playing = player.score !== null;
+    view = "workshop";
+    workshop.show(recipe);
+    setView("workshop");
+    if (playing && !workshopPlaying() && workshopScore) {void playRolled(workshopScore);}
+}
+
+/** Shows the library or the workshop, with its tune in the URL; the workshop rolls a tune on its first visit. */
+function setView(next: "library" | "workshop"): void
+{
+    view = next;
+    ui.library.hidden = next !== "library";
+    ui.workshop.hidden = next !== "workshop";
+    for (const button of viewButtons) {button.setAttribute("aria-pressed", String(button.dataset.view === next));}
+    if (next === "workshop" && !workshop.recipe) {workshop.rollTune();}
+    const shown = next === "workshop" ? workshopScore : selected;
+    const hash = shown ? `#${next === "workshop" ? "recipe" : "tune"}=${shown.id}` : "";
+    if (location.hash !== hash) {history.replaceState(null, "", hash || `${location.pathname}${location.search}`);}
+    shownInPanel = null;
+    update();
+}
+
+// Copies text, or selects it in `fallback` for the listener to copy; returns what happened, to show.
+async function copyText(text: string, fallback: HTMLElement): Promise<string>
+{
+    try
+    {
+        await navigator.clipboard.writeText(text);
+        return "Copied.";
+    }
+    catch
+    {
+        if (fallback instanceof HTMLTextAreaElement) {fallback.select();}
+        else {getSelection()?.selectAllChildren(fallback);}
+        return "The browser won't copy from here: the text is selected, press Ctrl+C or ⌘C.";
+    }
+}
+
+async function copyLink(): Promise<void>
+{
+    if (!workshopScore) {return;}
+    const link = `${location.href.split("#")[0] ?? ""}#recipe=${workshopScore.id}`;
+    const done = await copyText(link, ui.recipeLink);
+    ui.workshopStatus.textContent = done === "Copied." ? "Copied a link that opens this tune." : done;
+}
+
+function slug(name: string): string
+{
+    return name.toLowerCase().normalize("NFKD").replaceAll(/[^a-z0-9]+/g, "-").replaceAll(/^-|-$/g, "") || "rolled-tune";
+}
+
+// The library file for the workshop tune under the name in the dialog.
+function showEntry(): void
+{
+    if (!workshopScore) {return;}
+    const name = ui.entryName.value.trim() || workshopScore.name;
+    const style = blocks.styles.find(entry => entry.name === workshopScore?.style);
+    let id = slug(name);
+    if (library.some(score => score.id === id)) {id = `${id}-${style?.id ?? "rolled"}`;}
+    ui.entryPath.textContent = `src/library/${id}.ts`;
+    ui.entryText.value = libraryEntry(workshopScore, id, name);
+}
+
+function openEntry(): void
+{
+    if (!workshopScore) {return;}
+    ui.entryName.value = workshopScore.name;
+    ui.entryStatus.textContent = "";
+    showEntry();
+    ui.entryDialog.showModal();
+}
+
 // Moves the selection through the tunes on screen; with `start`, the newly selected tune plays.
 function step(by: number, start: boolean): void
 {
@@ -369,18 +576,22 @@ function storedVolume(): number
 // Opens the tune a link names; browsers only start sound after a click or key, so it waits there.
 function fromHash(): void
 {
-    const id = new URLSearchParams(location.hash.slice(1)).get("tune");
+    const params = new URLSearchParams(location.hash.slice(1));
+    const link = params.get("recipe");
+    if (link !== null)
+    {
+        recipeFromLink(link);
+        return;
+    }
+    const id = params.get("tune");
+    if (id !== null && view !== "library") {setView("library");}
     const score = library.find(entry => entry.id === id);
     if (!score || score === selected) {return;}
     if (player.score) {play(score);}
     else {select(score);}
 }
 
-ui.play.addEventListener("click", () =>
-{
-    const score = player.score ?? selected;
-    if (score) {toggle(score);}
-});
+ui.play.addEventListener("click", playOrStop);
 ui.volume.addEventListener("input", () => { setVolume(Number(ui.volume.value)); });
 ui.search.addEventListener("input", renderTunes);
 for (const button of verdictButtons)
@@ -402,6 +613,12 @@ ui.openVerdicts.addEventListener("click", openVerdicts);
 ui.copyVerdicts.addEventListener("click", () => { void copyVerdicts(); });
 ui.importVerdicts.addEventListener("click", importVerdicts);
 window.addEventListener("hashchange", fromHash);
+for (const button of viewButtons) {button.addEventListener("click", () => { setView(button.dataset.view === "workshop" ? "workshop" : "library"); });}
+ui.rollAll.addEventListener("click", () => { workshop.rollTune(); });
+ui.copyLink.addEventListener("click", () => { void copyLink(); });
+ui.openEntry.addEventListener("click", openEntry);
+ui.entryName.addEventListener("input", showEntry);
+ui.copyEntry.addEventListener("click", () => { void copyText(ui.entryText.value, ui.entryText).then(done => { ui.entryStatus.textContent = done; }); });
 
 // Keys while the search box has focus: Escape clears it, Down or Enter go to the list.
 function searchKey(event: KeyboardEvent): void
@@ -428,22 +645,23 @@ function toggleUnratedFirst(): void
 
 function playOrStop(): void
 {
-    const score = player.score ?? selected;
-    if (score) {toggle(score);}
-    else {step(1, true);}
+    const score = inHand();
+    if (pendingPlay !== null) {stop();}
+    else if (score) {toggle(score);}
+    else if (view === "library") {step(1, true);}
 }
 
-const keys: Readonly<Record<string, () => void>> = {
-    ArrowDown: () => { step(1, false); },
-    j: () => { step(1, false); },
-    ArrowUp: () => { step(-1, false); },
-    k: () => { step(-1, false); },
-    n: () => { step(1, true); },
-    p: () => { step(-1, true); },
-    Enter: () => { if (selected) {play(selected);} },
+/** Stops the tune playing, and a workshop tune waiting for its render. */
+function stop(): void
+{
+    pendingPlay = null;
+    player.stop();
+    update();
+}
+
+const commonKeys: Readonly<Record<string, () => void>> = {
     " ": playOrStop,
-    Escape: () => { player.stop(); },
-    "/": () => { ui.search.focus(); },
+    Escape: stop,
     "-": () => { setVolume(Number(ui.volume.value) - 0.1); },
     "+": () => { setVolume(Number(ui.volume.value) + 0.1); },
     "=": () => { setVolume(Number(ui.volume.value) + 0.1); },
@@ -451,8 +669,26 @@ const keys: Readonly<Record<string, () => void>> = {
     m: () => { rate("maybe"); },
     d: () => { rate("drop"); },
     r: () => { if (!ui.remark.disabled) {ui.remark.focus();} },
-    u: toggleUnratedFirst,
     e: openVerdicts,
+    w: () => { setView(view === "library" ? "workshop" : "library"); },
+};
+
+const workshopKeys: Readonly<Record<string, () => void>> = {
+    x: () => { workshop.rollTune(); },
+    c: () => { void copyLink(); },
+    ...Object.fromEntries(parts.map((part: Part, index) => [String(index + 1), () => { workshop.roll(new Set([part])); }])),
+};
+
+const libraryKeys: Readonly<Record<string, () => void>> = {
+    ArrowDown: () => { step(1, false); },
+    j: () => { step(1, false); },
+    ArrowUp: () => { step(-1, false); },
+    k: () => { step(-1, false); },
+    n: () => { step(1, true); },
+    p: () => { step(-1, true); },
+    Enter: () => { if (selected) {play(selected);} },
+    "/": () => { ui.search.focus(); },
+    u: toggleUnratedFirst,
 };
 
 // A digit picks a style: 0 for all, 1 for the first and so on.
@@ -469,6 +705,15 @@ function styleKey(key: string): boolean
     return true;
 }
 
+// True when the key belongs to an open dialog or the focused field or control, not to the page.
+function ownKey(event: KeyboardEvent): boolean
+{
+    const target = event.target;
+    if (ui.dialog.open || ui.entryDialog.open || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {return true;}
+    // A focused button answers Enter with its own click, and a focused select the arrows and letters.
+    return (event.key === "Enter" && target instanceof HTMLButtonElement) || (target instanceof HTMLSelectElement && event.key !== "Escape");
+}
+
 document.addEventListener("keydown", event =>
 {
     if (event.metaKey || event.ctrlKey || event.altKey) {return;}
@@ -477,12 +722,11 @@ document.addEventListener("keydown", event =>
         searchKey(event);
         return;
     }
-    if (ui.dialog.open || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {return;}
-    // A focused button answers Enter with its own click.
-    if (event.key === "Enter" && event.target instanceof HTMLButtonElement) {return;}
-    const action = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+    if (ownKey(event)) {return;}
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const action = commonKeys[key] ?? (view === "library" ? libraryKeys[key] : workshopKeys[key]);
     if (action) {action();}
-    else if (!styleKey(event.key)) {return;}
+    else if (view !== "library" || !styleKey(event.key)) {return;}
     event.preventDefault();
     update();
 });
@@ -509,7 +753,7 @@ function frame(): void
         ui.rollHead.style.left = `${String(progress * 100)}%`;
         ui.rollBar.style.left = `${String(bar / score.bars * 100)}%`;
         ui.rollBar.style.width = `${String(100 / score.bars)}%`;
-        ui.bar.textContent = `Bar ${String(bar + 1)} of ${String(score.bars)}`;
+        ui.bar.textContent = pendingPlay === null ? `Bar ${String(bar + 1)} of ${String(score.bars)}` : "Levelling the next tune…";
     }
     requestAnimationFrame(frame);
 }
@@ -524,7 +768,7 @@ declare global
 {
     interface Window {
         /** For checks only. */
-        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; renderCheck: typeof renderCheck; levelStyleTrims: typeof levelStyleTrims; blocks: typeof blocks; compile: typeof compile; decodeRecipe: typeof decodeRecipe; encodeRecipe: typeof encodeRecipe };
+        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; renderCheck: typeof renderCheck; levelStyleTrims: typeof levelStyleTrims; blocks: typeof blocks; compile: typeof compile; decodeRecipe: typeof decodeRecipe; encodeRecipe: typeof encodeRecipe; rollRecipe: typeof rollRecipe; rolledRecipes: typeof rolledRecipes };
     }
 }
-window.larksong = { library, measure, player, inspect, levelTrim, targetRms, renderCheck, levelStyleTrims, blocks, compile, decodeRecipe, encodeRecipe };
+window.larksong = { library, measure, player, inspect, levelTrim, targetRms, renderCheck, levelStyleTrims, blocks, compile, decodeRecipe, encodeRecipe, rollRecipe, rolledRecipes };
