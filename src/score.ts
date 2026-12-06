@@ -164,3 +164,6 @@ export interface Score {
     trim: number;
     tracks: readonly Track[];
 }
+
+/** A score as written in the library, without its trim: `pnpm run level` measures that into `src/library/trims.json`. */
+export type WrittenScore = Omit<Score, "trim">;

@@ -1,4 +1,4 @@
-import type { Score } from "../score.ts";
+import type { WrittenScore } from "../score.ts";
 import { cyc, each, seq } from "./bars.ts";
 
 const progression = "Am F C G Am F G E F G Em Am Dm G C E";
@@ -10,7 +10,7 @@ const bass = each({ Am: "a2 a3", F: "f2 f3", C: "c3 c4", G: "g2 g3", E: "e2 e3",
 });
 
 /** Chiptune in A minor at 126 BPM: two pulse waves, a triangle bass and noise drums. */
-export const cloakAndLantern: Score = {
+export const cloakAndLantern: WrittenScore = {
     id: "cloak-and-lantern",
     name: "Cloak & Lantern",
     style: "chiptune · A minor · 126 BPM",
@@ -20,7 +20,6 @@ export const cloakAndLantern: Score = {
     stepSeconds: 60 / 126 / 4,
     roomSeconds: 1.2,
     echo: { steps: 3, feedback: 0.3 },
-    trim: 0.6,
     tracks: [
         {
             name: "lead", instrument: { kind: "pulse", duty: 0.25, level: 0.26, vibrato: 10 }, echo: 0.22, room: 0.06, gate: 0.85,

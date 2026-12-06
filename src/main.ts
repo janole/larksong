@@ -1,6 +1,7 @@
 // The app's entry point: a bare list of the library's tunes that plays one at a time. A
-// `window.larksong` handle lets checks render and measure tunes from the console.
+// `window.larksong` handle lets checks render, inspect and level tunes from the console.
 
+import { inspect, levelTrim, targetRms } from "./check.ts";
 import { library } from "./library/index.ts";
 import { Player } from "./player.ts";
 import { measure } from "./render.ts";
@@ -60,7 +61,7 @@ declare global
 {
     interface Window {
         /** For checks only. */
-        larksong: { library: typeof library; measure: typeof measure; player: Player };
+        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number };
     }
 }
-window.larksong = { library, measure, player };
+window.larksong = { library, measure, player, inspect, levelTrim, targetRms };

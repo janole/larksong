@@ -17,8 +17,11 @@
     "typecheck": "tsc -p .",
     "lint": "eslint . --cache --cache-strategy content",
     "lint:fix": "eslint . --cache --cache-strategy content --fix",
-    "ok": "pnpm run build && pnpm run typecheck && pnpm run lint:fix",
-    "qa": "pnpm run build && pnpm run typecheck && pnpm run lint"
+    "test": "node tools/check-tunes.mjs",
+    "level": "vite build && node tools/level-tunes.mjs",
+    "ok": "pnpm run build && pnpm run typecheck && pnpm run lint:fix && pnpm run test",
+    "qa": "pnpm run build && pnpm run typecheck && pnpm run lint && pnpm run test",
+    "qa:ci": "pnpm run build && pnpm run typecheck && pnpm run lint"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -27,6 +30,7 @@
     "eslint-plugin-simple-import-sort": "14.0.0",
     "eslint-plugin-unicorn": "80.0.0",
     "globals": "17.14.0",
+    "playwright": "1.65.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vite": "8.4.0",

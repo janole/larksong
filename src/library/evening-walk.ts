@@ -1,4 +1,4 @@
-import type { Score } from "../score.ts";
+import type { WrittenScore } from "../score.ts";
 import { cyc, each, seq } from "./bars.ts";
 
 const progression = "G Em C D G Em CD G Em C G D Em C AmD G";
@@ -6,7 +6,7 @@ const guitar = each({ G: "g2 d3 g3 b3 d4 b3 g3 b3", Em: "e2 b2 e3 g3 b3 g3 e3 g3
 const bass = { G: "g2:6 g2:2 d3:4 g2:4", Em: "e2:6 e2:2 b2:4 e2:4", C: "c3:6 c3:2 g2:4 c3:4", D: "d3:6 d3:2 a2:4 d3:4", CD: "c3:6 c3:2 d3:6 d3:2", AmD: "a2:6 a2:2 d3:6 d3:2" };
 
 /** Cosy guitar and a soft chip lead in G major at 100 BPM, swung: square lead, finger-picked guitar, bass and light drums. */
-export const eveningWalk: Score = {
+export const eveningWalk: WrittenScore = {
     id: "evening-walk",
     name: "Evening Walk",
     style: "cosy guitar and chip lead · G major · 100 BPM",
@@ -17,7 +17,6 @@ export const eveningWalk: Score = {
     swing: 0.56,
     roomSeconds: 1.6,
     echo: { steps: 3, feedback: 0.25 },
-    trim: 0.53,
     tracks: [
         {
             name: "lead", instrument: { kind: "pulse", duty: 0.5, level: 0.3, vibrato: 8, cutoff: 2200, attack: 0.02, release: 0.05, sustain: 0.8 }, room: 0.3, echo: 0.15, gate: 0.9,

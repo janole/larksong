@@ -8,6 +8,22 @@ import type { FluteInstrument, HitInstrument, Instrument, PadInstrument, PluckIn
 /** Plays one note: on `out`, at an audio time, a MIDI note for some seconds at a velocity from 0 to 1. */
 export type Voice = (context: BaseAudioContext, out: AudioNode, time: number, note: number, seconds: number, velocity: number) => void;
 
+/** The lowest and highest MIDI note an instrument kind plays well, both included. */
+export type NoteRange = readonly [low: number, high: number];
+
+/** Each instrument kind's range; null for the unpitched kinds, which ignore the note. The tune check holds every note to it. */
+export const ranges: Readonly<Record<Instrument["kind"], NoteRange | null>> = {
+    pulse: [45, 96], // a2 to c7
+    triangle: [28, 72], // e1 to c5
+    flute: [60, 96], // c4 to c7
+    struck: [40, 96], // e2 to c7: higher partials pass 14 kHz and drop out
+    pluck: [28, 93], // e1 to a6: above that the string's period is too few samples to tune well
+    pad: [36, 79], // c2 to g5
+    sub: [24, 55], // c1 to g3
+    thump: null,
+    hit: null,
+};
+
 const hertz = (note: number): number => 440 * 2 ** ((note - 69) / 12);
 
 interface PluckedString {

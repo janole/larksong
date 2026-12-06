@@ -1,4 +1,4 @@
-import type { Score } from "../score.ts";
+import type { WrittenScore } from "../score.ts";
 import { cyc, each, seq } from "./bars.ts";
 
 const progression = "Dm C Dm Am Dm C G Dm F C Dm Am F G Am Dm";
@@ -6,7 +6,7 @@ const lute = each({ Dm: "d3 a3 d4 f4 d4 a3", C: "c3 g3 c4 e4 c4 g3", Am: "a2 e3 
 const drone = { Dm: "[d2 a2]:12", C: "[c2 g2]:12", Am: "[a2 e3]:12", G: "[g2 d3]:12", F: "[f2 c3]:12" };
 
 /** Medieval folk in D dorian, 6/8 at 72 BPM (twelve sixteenths a bar): flute, lute, drone, frame drum and tambourine. */
-export const overTheLogBridge: Score = {
+export const overTheLogBridge: WrittenScore = {
     id: "over-the-log-bridge",
     name: "Over the Log Bridge",
     style: "medieval folk · D dorian · 6/8",
@@ -16,7 +16,6 @@ export const overTheLogBridge: Score = {
     stepSeconds: 60 / 72 / 6,
     roomSeconds: 2,
     echo: { steps: 3, feedback: 0.3 },
-    trim: 0.5,
     tracks: [
         {
             name: "flute", instrument: { kind: "flute", level: 0.2 }, room: 0.35, pan: 0.1, gate: 0.92,

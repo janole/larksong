@@ -1,4 +1,4 @@
-import type { Overtone, Score } from "../score.ts";
+import type { Overtone, WrittenScore } from "../score.ts";
 import { cyc, each, seq } from "./bars.ts";
 
 const progression = "Em C G D Em C D Bm Am D G Em C D Em Em";
@@ -8,7 +8,7 @@ const bass = { Em: "e2:12", C: "c2:12", G: "g2:12", D: "d2:12", Bm: "b2:12", Am:
 const comb: readonly Overtone[] = [[1, 1, 0.38], [2, 0.3, 0.16], [5.43, 0.16, 0.04]];
 
 /** A music-box waltz in E minor, 3/4 at 84 BPM: a music box and its low comb, a soft pad and a round bass. */
-export const mothlight: Score = {
+export const mothlight: WrittenScore = {
     id: "mothlight",
     name: "Mothlight",
     style: "music-box waltz · E minor · 3/4",
@@ -18,7 +18,6 @@ export const mothlight: Score = {
     stepSeconds: 60 / 84 / 4,
     roomSeconds: 2.6,
     echo: { steps: 4, feedback: 0.25 },
-    trim: 0.63,
     tracks: [
         {
             name: "box", instrument: { kind: "struck", level: 0.2, partials: comb }, room: 0.45, echo: 0.12, pan: 0.15,
