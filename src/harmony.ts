@@ -56,11 +56,12 @@ export function degreeOffset(mode: Mode, degree: number): number
     return 12 * Math.floor(index / 7) + (steps[(index % 7 + 7) % 7] ?? 0);
 }
 
-/** A triad: its root in semitones above the tonic, and its third and fifth in semitones above the root. */
+/** A triad: its root in semitones above the tonic, its third and fifth in semitones above the root, and which of the three is in the bass (0, `third` or `fifth`). */
 export interface Chord {
     root: number;
     third: number;
     fifth: number;
+    bass: number;
 }
 
 const numerals = ["i", "ii", "iii", "iv", "v", "vi", "vii"];
@@ -68,15 +69,19 @@ const numerals = ["i", "ii", "iii", "iv", "v", "vi", "vii"];
 /**
  * The diatonic triad a roman numeral names in a mode: upper case for major, lower case for minor,
  * lower case with "°" (or "o") for diminished. Throws when the numeral's case says another quality
- * than the mode gives that degree, so a progression can't claim a chord its mode doesn't have.
+ * than the mode gives that degree, so a progression can't claim a chord its mode doesn't have; the
+ * one exception is "V", the major dominant with the raised leading tone, as harmonic minor has it.
+ * A figure after it inverts the chord: "6" puts the third in the bass, "64" the fifth.
  */
 export function parseChord(numeral: string, mode: Mode): Chord
 {
-    const [, body, diminished] = /^([ivIV]+)([°o]?)$/.exec(numeral) ?? [];
+    const [, body, diminished, figure] = /^([ivIV]+)([°o]?)(6|64)?$/.exec(numeral) ?? [];
     const degree = numerals.indexOf((body ?? "").toLowerCase()) + 1;
     if (!body || degree === 0) {throw new Error(`bad chord "${numeral}"`);}
     const root = degreeOffset(mode, degree);
-    const chord = { root, third: degreeOffset(mode, degree + 2) - root, fifth: degreeOffset(mode, degree + 4) - root };
+    const third = body === "V" ? 4 : degreeOffset(mode, degree + 2) - root;
+    const fifth = degreeOffset(mode, degree + 4) - root;
+    const chord = { root, third, fifth, bass: figure === "6" ? third : figure === "64" ? fifth : 0 };
     const upper = body === body.toUpperCase();
     const quality = chord.fifth === 6 ? "diminished" : chord.third === 4 ? "major" : "minor";
     const written = diminished ? "diminished" : upper ? "major" : "minor";

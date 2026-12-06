@@ -11,7 +11,9 @@ pnpm run ok  # => build + typecheck + lint:fix + test
 `pnpm run qa` is the same without `--fix`. `test` is the tune check
 (`tools/check-tunes.mjs`): Playwright opens the built `dist/index.html`
 offline and renders every library tune (in range, not silent in any bar, RMS
-0.05 to 0.08, peak at most 0.5, trim not stale, the same samples twice). It
+0.05 to 0.08, peak at most 0.5, trim not stale, the same samples twice), every
+style's reference recipe, and every pairing of style and progression in three
+keys. It
 runs locally only: CI runs `pnpm run qa:ci`, just the build, type check and
 lint. When a tune is added or changed, run `pnpm run level` and commit
 `src/library/trims.json`; never set a trim by hand.
