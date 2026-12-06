@@ -4,7 +4,9 @@ import { openApp, root } from "./page.mjs";
 // The tune check, run by `pnpm run ok` and `qa` against the built dist/index.html, offline. For
 // every library tune: it compiles, every note is inside its instrument's range, it renders without
 // page errors, no bar is silent, its level after the limiter is in the window, its trim is the one
-// `pnpm run level` measured, and two renders give the same samples.
+// `pnpm run level` measured, and two renders give the same samples. Every style's reference recipe
+// passes the same in its own key and two others (its trim on target only in its own key), its link
+// decodes back to it, and one written from a library tune reproduces that tune note for note.
 
 const rmsWindow = [0.05, 0.08];
 const peakLimit = 0.5;
@@ -17,17 +19,27 @@ const trimTolerance = 0.01;
 const sameSamples = 1e-6;
 
 const trims = JSON.parse(readFileSync(root + "src/library/trims.json", "utf8"));
+const styleTrims = JSON.parse(readFileSync(root + "src/blocks/trims.json", "utf8"));
 const { browser, page, errors } = await openApp();
 const failures = [];
 try
 {
-    const { target, ids, reports } = await page.evaluate(async () =>
+    const { target, ids, styleIds, reports, recipes } = await page.evaluate(async () =>
     {
-        const { library, inspect, targetRms } = window.larksong;
+        const { library, inspect, targetRms, inspectRecipes, blocks } = window.larksong;
         const reports = [];
         for (const score of library) reports.push(await inspect(score));
-        return { target: targetRms, ids: library.map(score => score.id), reports };
+        return { target: targetRms, ids: library.map(score => score.id), styleIds: blocks.styles.map(style => style.id), reports, recipes: await inspectRecipes() };
     });
+    failures.push(...recipes.problems);
+    for (const id of styleIds)
+    {
+        if (!(id in styleTrims)) failures.push(`style ${id}: no trim in src/blocks/trims.json; run pnpm run level`);
+    }
+    for (const id of Object.keys(styleTrims))
+    {
+        if (!styleIds.includes(id)) failures.push(`style ${id}: trim for a style that doesn't exist; run pnpm run level`);
+    }
     for (const id of ids)
     {
         if (!(id in trims)) failures.push(`${id}: no trim in src/library/trims.json; run pnpm run level`);
@@ -36,7 +48,7 @@ try
     {
         if (!ids.includes(id)) failures.push(`${id}: trim for a tune not in the library; run pnpm run level`);
     }
-    for (const report of reports)
+    for (const report of [...reports.map(report => ({ ...report, reference: true })), ...recipes.reports])
     {
         const fail = message => failures.push(`${report.id}: ${message}`);
         report.problems.forEach(fail);
@@ -44,7 +56,7 @@ try
         if (report.rms < rmsWindow[0] || report.rms > rmsWindow[1]) fail(`RMS ${report.rms.toFixed(4)} is outside ${rmsWindow.join(" to ")}`);
         if (report.peak > peakLimit) fail(`peak ${report.peak.toFixed(3)} is above ${peakLimit}`);
         if (report.quietestRms < silentBar) fail(`bar ${report.quietestBar} is silent (RMS ${report.quietestRms.toFixed(5)})`);
-        if (Math.abs(report.rms / target - 1) > trimTolerance) fail(`trim is stale: RMS ${report.rms.toFixed(4)}, wants ${target}; run pnpm run level`);
+        if (report.reference && Math.abs(report.rms / target - 1) > trimTolerance) fail(`trim is stale: RMS ${report.rms.toFixed(4)}, wants ${target}; run pnpm run level`);
         if (!(report.difference <= sameSamples)) fail(`two renders differ by up to ${report.difference}`);
         console.log(`${report.id.padEnd(22)} peak ${report.peak.toFixed(3)}  RMS ${report.rms.toFixed(4)}  quietest bar ${String(report.quietestBar).padStart(2)} ${report.quietestRms.toFixed(4)}  renders differ ${report.difference.toExponential(1)}`);
     }

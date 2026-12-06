@@ -1,9 +1,15 @@
 // What the tune check and `pnpm run level` measure in the page: a score's notes against its
 // instruments' ranges, its level after the limiter, its quietest bar, whether two renders give the
-// same samples, and the trim that brings it to the target level. The thresholds live in the tools.
+// same samples, and the trim that brings it to the target level; and for recipes, that each
+// compiles, survives its link and reproduces the library tune it was written from. The thresholds live in the tools.
 
+import { blocks, references } from "./blocks/index.ts";
+import { pitchClass, tonicName } from "./harmony.ts";
+import { library } from "./library/index.ts";
 import { compileScore } from "./notation.ts";
 import { stepOffset } from "./player.ts";
+import type { Recipe } from "./recipe.ts";
+import { compile, decodeRecipe, encodeRecipe } from "./recipe.ts";
 import { levels, renderScore } from "./render.ts";
 import type { Score } from "./score.ts";
 import { ranges } from "./voices.ts";
@@ -114,4 +120,89 @@ export async function levelTrim(score: Score, target = targetRms): Promise<numbe
         trim *= target / rms;
     }
     return trim;
+}
+
+/** Where two scores differ in timing, mix, instruments or notes, as messages; empty when they play the same. Names, blurbs and trims are not compared. */
+export function differences(a: Score, b: Score): string[]
+{
+    const found: string[] = [];
+    const same = (what: string, x: unknown, y: unknown): void =>
+    {
+        if (JSON.stringify(x) !== JSON.stringify(y)) {found.push(`${what}: ${JSON.stringify(x)} against ${JSON.stringify(y)}`);}
+    };
+    for (const field of ["key", "tempo", "meter", "bars", "stepsPerBar", "stepSeconds", "roomSeconds", "echo"] as const) {same(field, a[field], b[field]);}
+    same("swing", a.swing ?? 0.5, b.swing ?? 0.5);
+    same("track count", a.tracks.length, b.tracks.length);
+    const eventsA = compileScore(a).events;
+    const eventsB = compileScore(b).events;
+    a.tracks.forEach((track, index) =>
+    {
+        const other = b.tracks[index];
+        if (!other) {return;}
+        const where = `track ${String(index + 1)} (${track.name})`;
+        same(`${where} instrument`, track.instrument, other.instrument);
+        same(`${where} mix`, [track.pan ?? 0, track.room ?? 0, track.echo ?? 0, track.gate ?? 0.9], [other.pan ?? 0, other.room ?? 0, other.echo ?? 0, other.gate ?? 0.9]);
+        const notesA = eventsA.filter(event => event.track === index);
+        const notesB = eventsB.filter(event => event.track === index);
+        const first = Array.from({ length: Math.max(notesA.length, notesB.length) }, (_, i) => i).find(i => JSON.stringify(notesA[i]) !== JSON.stringify(notesB[i]));
+        if (first !== undefined)
+        {
+            const event = notesA[first] ?? notesB[first];
+            found.push(`${where} notes differ from bar ${String(Math.floor((event?.step ?? 0) / a.stepsPerBar) + 1)}`);
+        }
+    });
+    return found;
+}
+
+/** A recipe's findings: `reference` is true in the recipe's own key, where its style's trim must hit the target. */
+export interface RecipeReport extends TuneReport {
+    reference: boolean;
+}
+
+// A reference recipe in its own key and in two others of the same mode, a fourth and a sixth up.
+function keyVariants(recipe: Recipe): Recipe[]
+{
+    return [0, 5, 9].map(shift => ({ ...recipe, key: { ...recipe.key, tonic: shift === 0 ? recipe.key.tonic : tonicName(pitchClass(recipe.key.tonic) + shift) } }));
+}
+
+/** Compiles, round-trips and measures every reference recipe in three keys, and lists styles without a reference. */
+export async function inspectRecipes(): Promise<{ reports: RecipeReport[]; problems: string[] }>
+{
+    const problems = blocks.styles.filter(style => !references.some(reference => reference.recipe.style === style.id)).map(style => `style ${style.id} has no reference recipe`);
+    const reports: RecipeReport[] = [];
+    for (const { recipe: own, reproduces } of references)
+    {
+        for (const [index, recipe] of keyVariants(own).entries())
+        {
+            const reference = index === 0;
+            let score: Score;
+            try
+            {
+                score = compile(recipe, blocks);
+            }
+            catch (error)
+            {
+                problems.push(`${encodeRecipe(recipe)} does not compile: ${String(error)}`);
+                continue;
+            }
+            const report = await inspect(score);
+            if (JSON.stringify(decodeRecipe(score.id)) !== JSON.stringify(recipe)) {report.problems.push("its link does not decode to the same recipe");}
+            if (reference && reproduces !== undefined)
+            {
+                const tune = library.find(entry => entry.id === reproduces);
+                if (tune) {report.problems.push(...differences(score, tune).map(difference => `differs from ${tune.id}: ${difference}`));}
+                else {report.problems.push(`reproduces "${reproduces}", which is not in the library`);}
+            }
+            reports.push({ ...report, reference });
+        }
+    }
+    return { reports, problems };
+}
+
+/** The trim per style that brings its reference recipe to the target RMS. */
+export async function levelStyleTrims(): Promise<Record<string, number>>
+{
+    const trims: Record<string, number> = {};
+    for (const { recipe } of references) {trims[recipe.style] = await levelTrim(compile(recipe, blocks));}
+    return trims;
 }
