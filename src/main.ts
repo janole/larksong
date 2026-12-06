@@ -1,10 +1,13 @@
 // The library page: every tune in a table grouped by style, a filter and a search over it, one
 // tune playing at a time with its roll and the bar now sounding, and the tune in the URL
-// (`#tune=<id>`). A `window.larksong` handle lets checks render, inspect and level tunes.
+// (`#tune=<id>`), and a verdict per tune (keep, maybe or drop, with a remark) that exports as
+// text. A `window.larksong` handle lets checks render, inspect and level tunes.
 
 import { inspect, levelTrim, targetRms } from "./check.ts";
 import { library } from "./library/index.ts";
 import { Player } from "./player.ts";
+import type { Rating, Verdict } from "./ratings.ts";
+import { formatRatings, loadRatings, oneLine, parseRatings, saveRatings, verdicts } from "./ratings.ts";
 import { measure } from "./render.ts";
 import { drawRoll } from "./roll.ts";
 import type { Score } from "./score.ts";
@@ -33,7 +36,17 @@ const ui = {
     search: element("#search", HTMLInputElement),
     tunes: element("#tunes", HTMLElement),
     empty: element("#empty", HTMLElement),
+    rate: element("#rate", HTMLElement),
+    remark: element("#remark", HTMLInputElement),
+    unratedFirst: element("#unrated-first", HTMLButtonElement),
+    openVerdicts: element("#open-verdicts", HTMLButtonElement),
+    dialog: element("#verdicts-dialog", HTMLDialogElement),
+    verdictsText: element("#verdicts-text", HTMLTextAreaElement),
+    verdictsStatus: element("#verdicts-status", HTMLElement),
+    copyVerdicts: element("#copy-verdicts", HTMLButtonElement),
+    importVerdicts: element("#import-verdicts", HTMLButtonElement),
 };
+const verdictButtons = [...ui.rate.querySelectorAll<HTMLButtonElement>(".verdict")];
 
 const styles = [...new Set(library.map(score => score.style))];
 let styleFilter: string | null = null;
@@ -41,6 +54,11 @@ let selected: Score | null = null;
 // The tune in the panel: the one playing, else the one selected.
 let shownInPanel: Score | null = null;
 const rows = new Map<Score, HTMLTableRowElement>();
+const loaded = loadRatings();
+const ratings = loaded.ratings;
+// False once the browser refuses storage: verdicts then last only the visit, and the dialog says so.
+let stored = loaded.stored;
+let unratedFirst = false;
 
 /** One pass of a tune, as m:ss. */
 function length(score: Score): string
@@ -78,12 +96,12 @@ function makeRow(score: Score): HTMLTableRowElement
     const canvas = document.createElement("canvas");
     canvas.className = "mini-roll";
     rollCell.append(canvas);
-    row.append(play, name, rollCell, cell(score.key, "col-key"), cell(String(score.tempo), "col-num"), cell(score.meter, "col-meter"), cell(length(score), "col-num"));
+    row.append(play, name, rollCell, cell(score.key, "col-key"), cell(String(score.tempo), "col-num"), cell(score.meter, "col-meter"), cell(length(score), "col-num"), cell("", "col-verdict"));
     row.addEventListener("click", () => { toggle(score); });
     return row;
 }
 
-/** The tunes the filter and the search let through, in the order on screen: by style, then library order. */
+/** The tunes the filter and the search let through, in the order on screen: unrated first when asked, then by style, then library order. */
 function visible(): Score[]
 {
     const query = ui.search.value.trim().toLowerCase();
@@ -91,7 +109,8 @@ function visible(): Score[]
         .filter(score =>
             (styleFilter === null || score.style === styleFilter)
             && (!query || `${score.name} ${score.style} ${score.key} ${score.meter}`.toLowerCase().includes(query)))
-        .sort((a, b) => styles.indexOf(a.style) - styles.indexOf(b.style));
+        .sort((a, b) => (unratedFirst ? Number(ratings.has(a.id)) - Number(ratings.has(b.id)) : 0)
+            || styles.indexOf(a.style) - styles.indexOf(b.style));
 }
 
 function renderStyles(): void
@@ -122,11 +141,11 @@ function setStyle(style: string | null): void
     renderTunes();
 }
 
-// A heading row per style when every style shows; a filtered view is one plain group.
+// A heading row per style when every style shows; a filtered or unrated-first view is one plain group.
 function renderTunes(): void
 {
     const shown = visible();
-    const grouped = styleFilter === null;
+    const grouped = styleFilter === null && !unratedFirst;
     ui.tunes.replaceChildren();
     for (const style of grouped ? styles : [null])
     {
@@ -138,7 +157,7 @@ function renderTunes(): void
             heading.className = "group";
             const th = document.createElement("th");
             th.scope = "rowgroup";
-            th.colSpan = 7;
+            th.colSpan = 8;
             th.textContent = style;
             heading.append(th);
             ui.tunes.append(heading);
@@ -192,6 +211,7 @@ function update(): void
         row.classList.toggle("on", score === playing);
         row.classList.toggle("selected", score === selected);
         row.querySelector("button")?.setAttribute("aria-label", `${score === playing ? "Stop" : "Play"} ${score.name}`);
+        showRating(row, ratings.get(score.id));
     }
     const shown = playing ?? selected;
     if (shown && shown !== shownInPanel)
@@ -211,7 +231,97 @@ function update(): void
         ui.facts.textContent = `${shown.style}, ${shown.key}, ${String(shown.tempo)} BPM in ${shown.meter}. ${shown.blurb}`;
         document.title = `${shown.name} · Larksong`;
     }
+    showPanelRating(shown);
     if (!playing) {ui.bar.textContent = shown ? `${String(shown.bars)} bars, ${length(shown)}` : "";}
+}
+
+// The verdict buttons and the remark for the tune in the panel.
+function showPanelRating(shown: Score | null): void
+{
+    ui.rate.hidden = shown === null;
+    const rating = shown ? ratings.get(shown.id) : undefined;
+    for (const button of verdictButtons) {button.setAttribute("aria-pressed", String(button.dataset.verdict === rating?.verdict));}
+    ui.remark.disabled = rating === undefined;
+    ui.remark.placeholder = rating ? "Remark (R)" : "Pick keep, maybe or drop for a remark";
+    if (document.activeElement !== ui.remark) {ui.remark.value = rating?.remark ?? "";}
+    ui.unratedFirst.setAttribute("aria-pressed", String(unratedFirst));
+}
+
+function showRating(row: HTMLTableRowElement, rating: Rating | undefined): void
+{
+    const td = row.querySelector(".col-verdict");
+    if (!(td instanceof HTMLElement)) {return;}
+    td.textContent = rating?.verdict ?? "";
+    td.dataset.verdict = rating?.verdict ?? "";
+    td.title = rating?.remark ?? "";
+}
+
+function store(): void
+{
+    stored = saveRatings(ratings) && stored;
+}
+
+/** Gives the tune in the panel a verdict, or takes it back (with its remark) when it is the verdict it has. */
+function rate(verdict: Verdict): void
+{
+    const score = player.score ?? selected;
+    if (!score) {return;}
+    const rating = ratings.get(score.id);
+    if (rating?.verdict === verdict) {ratings.delete(score.id);}
+    else {ratings.set(score.id, { verdict, remark: rating?.remark ?? "" });}
+    store();
+    if (unratedFirst) {renderTunes();}
+    update();
+}
+
+function setRemark(): void
+{
+    const score = player.score ?? selected;
+    const rating = score ? ratings.get(score.id) : undefined;
+    if (!score || !rating) {return;}
+    ratings.set(score.id, { ...rating, remark: oneLine(ui.remark.value) });
+    store();
+    update();
+}
+
+function exportText(): string
+{
+    return formatRatings(ratings, library.map(score => score.id), new Date().toISOString().slice(0, 10));
+}
+
+function openVerdicts(): void
+{
+    ui.verdictsText.value = exportText();
+    ui.verdictsStatus.textContent = stored ? "" : "This browser keeps no verdicts for a file page: copy them before closing it.";
+    ui.dialog.showModal();
+}
+
+async function copyVerdicts(): Promise<void>
+{
+    ui.verdictsText.value = exportText();
+    try
+    {
+        await navigator.clipboard.writeText(ui.verdictsText.value);
+        ui.verdictsStatus.textContent = `Copied ${String(ratings.size)} verdicts.`;
+    }
+    catch
+    {
+        ui.verdictsText.select();
+        ui.verdictsStatus.textContent = "The browser won't copy from here: the text is selected, press Ctrl+C or ⌘C.";
+    }
+}
+
+function importVerdicts(): void
+{
+    const { ratings: read, rejected } = parseRatings(ui.verdictsText.value);
+    for (const [ref, rating] of read) {ratings.set(ref, rating);}
+    store();
+    renderTunes();
+    const unknown = [...read.keys()].filter(ref => !library.some(score => score.id === ref)).length;
+    const parts = [`Imported ${String(read.size)} verdicts.`];
+    if (unknown) {parts.push(`${String(unknown)} name no library tune and are kept as they are.`);}
+    if (rejected.length) {parts.push(`Skipped ${String(rejected.length)} lines that aren't a verdict, tune and remark: ${rejected.slice(0, 3).join(" | ")}`);}
+    ui.verdictsStatus.textContent = parts.join(" ");
 }
 
 // Moves the selection through the tunes on screen; with `start`, the newly selected tune plays.
@@ -271,6 +381,24 @@ ui.play.addEventListener("click", () =>
 });
 ui.volume.addEventListener("input", () => { setVolume(Number(ui.volume.value)); });
 ui.search.addEventListener("input", renderTunes);
+for (const button of verdictButtons)
+{
+    const verdict = verdicts.find(entry => entry === button.dataset.verdict);
+    if (verdict) {button.addEventListener("click", () => { rate(verdict); });}
+}
+ui.remark.addEventListener("input", setRemark);
+ui.remark.addEventListener("keydown", event =>
+{
+    if (event.key === "Enter" || event.key === "Escape")
+    {
+        ui.remark.blur();
+        event.preventDefault();
+    }
+});
+ui.unratedFirst.addEventListener("click", toggleUnratedFirst);
+ui.openVerdicts.addEventListener("click", openVerdicts);
+ui.copyVerdicts.addEventListener("click", () => { void copyVerdicts(); });
+ui.importVerdicts.addEventListener("click", importVerdicts);
 window.addEventListener("hashchange", fromHash);
 
 // Keys while the search box has focus: Escape clears it, Down or Enter go to the list.
@@ -288,6 +416,12 @@ function searchKey(event: KeyboardEvent): void
         step(1, event.key === "Enter");
         event.preventDefault();
     }
+}
+
+function toggleUnratedFirst(): void
+{
+    unratedFirst = !unratedFirst;
+    renderTunes();
 }
 
 function playOrStop(): void
@@ -311,6 +445,12 @@ const keys: Readonly<Record<string, () => void>> = {
     "-": () => { setVolume(Number(ui.volume.value) - 0.1); },
     "+": () => { setVolume(Number(ui.volume.value) + 0.1); },
     "=": () => { setVolume(Number(ui.volume.value) + 0.1); },
+    y: () => { rate("keep"); },
+    m: () => { rate("maybe"); },
+    d: () => { rate("drop"); },
+    r: () => { if (!ui.remark.disabled) {ui.remark.focus();} },
+    u: toggleUnratedFirst,
+    e: openVerdicts,
 };
 
 // A digit picks a style: 0 for all, 1 for the first and so on.
@@ -335,7 +475,7 @@ document.addEventListener("keydown", event =>
         searchKey(event);
         return;
     }
-    if (event.target instanceof HTMLInputElement) {return;}
+    if (ui.dialog.open || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {return;}
     // A focused button answers Enter with its own click.
     if (event.key === "Enter" && event.target instanceof HTMLButtonElement) {return;}
     const action = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
@@ -382,7 +522,7 @@ declare global
 {
     interface Window {
         /** For checks only. */
-        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number };
+        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; formatRatings: typeof formatRatings; parseRatings: typeof parseRatings };
     }
 }
-window.larksong = { library, measure, player, inspect, levelTrim, targetRms };
+window.larksong = { library, measure, player, inspect, levelTrim, targetRms, formatRatings, parseRatings };
