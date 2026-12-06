@@ -2,8 +2,9 @@
 // seconds: every library tune and recipe compiles with its notes in range, every trim file names
 // exactly the tunes and styles there are, every reference recipe survives its link and reproduces
 // the library tune it was written from, every pairing of style and progression compiles (with a
-// stand-in melody and with generated ones), the melody generator's rules hold over many seeds, and
-// the verdict export reads back as written. Levels need a render: see renderCheck in check.ts.
+// stand-in melody and with generated ones), the melody generator's rules hold over many seeds, the
+// workshop's dice keep what is locked and always make a recipe that compiles, and the verdict
+// export reads back as written. Levels need a render: see renderCheck in check.ts.
 
 import { blocks, references } from "./blocks/index.ts";
 import { differences, guideMelody, keyVariants, outOfRange, pairings } from "./check.ts";
@@ -12,10 +13,13 @@ import { library } from "./library/index.ts";
 import libraryTrims from "./library/trims.json" with { type: "json" };
 import type { MelodyNote } from "./melody.ts";
 import { chordAt, chordTones, densities, generateMelody, strongSteps } from "./melody.ts";
+import { sequence } from "./random.ts";
 import type { Rating } from "./ratings.ts";
 import { formatRatings, parseRatings } from "./ratings.ts";
 import type { Recipe } from "./recipe.ts";
 import { compile, decodeRecipe, encodeRecipe, progressionBars } from "./recipe.ts";
+import type { Part } from "./workshop.ts";
+import { fittingMelodies, parts, rolledRecipes, rollRecipe } from "./workshop.ts";
 
 /** What the generator's rules come to over many melodies: the worst value of each, and the melodies that broke one. */
 export interface MelodyReport {
@@ -174,6 +178,44 @@ function trimProblems(): string[]
     return found;
 }
 
+/** Rolls `count` recipes from the last one with a random set of parts rolled each time, and lists what is wrong: a recipe that doesn't compile in range or survive its link, a kept part that changed (unless it had to: a tempo outside the new style's range, a written melody that no longer fits), or a part rolled alone that came back the same. */
+export function inspectRolls(count: number): string[]
+{
+    const found: string[] = [];
+    const random = sequence(7);
+    let recipe = rollRecipe(null, new Set(), blocks, random);
+    for (let i = 0; i < count && found.length < 20; i++)
+    {
+        const rolled = new Set(parts.filter(() => random() < 0.4));
+        const next = rollRecipe(recipe, rolled, blocks, random);
+        const link = encodeRecipe(next);
+        const style = blocks.styles.find(entry => entry.id === next.style);
+        const kept = (part: Part, same: boolean, excused = false): void =>
+        {
+            if (!rolled.has(part) && !same && !excused) {found.push(`roll ${String(i)}: ${link} changed the kept ${part}`);}
+            if (rolled.size === 1 && rolled.has(part) && same) {found.push(`roll ${String(i)}: rolling the ${part} alone kept it`);}
+        };
+        kept("style", next.style === recipe.style);
+        kept("progression", next.progression === recipe.progression);
+        kept("key", next.key.tonic === recipe.key.tonic);
+        kept("tempo", next.tempo === recipe.tempo, style !== undefined && (recipe.tempo < style.tempo[0] || recipe.tempo > style.tempo[1]));
+        const melody = recipe.melody;
+        kept("melody", JSON.stringify(next.melody) === JSON.stringify(melody), "written" in melody && !fittingMelodies(blocks, next.style, next.progression).some(entry => entry.id === melody.written));
+        try
+        {
+            found.push(...outOfRange(compile(next, blocks)).map(problem => `${link}: ${problem}`));
+            if (JSON.stringify(decodeRecipe(link)) !== JSON.stringify(next)) {found.push(`${link}: its link does not decode to the same recipe`);}
+        }
+        catch (error)
+        {
+            found.push(`${link} does not compile: ${String(error)}`);
+        }
+        recipe = next;
+    }
+    if (JSON.stringify(rolledRecipes(50, 1, blocks)) !== JSON.stringify(rolledRecipes(50, 1, blocks))) {found.push("rolled recipes from one seed differ between runs");}
+    return found;
+}
+
 // The verdict export reads back as written, and a line that isn't a verdict is reported, not taken.
 function ratingProblems(): string[]
 {
@@ -212,6 +254,8 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
             failures.push(`${pairing.style} over ${pairing.progression} in ${pairing.tonic} does not compile: ${String(error)}`);
         }
     }
+    const rolls = 2000;
+    failures.push(...inspectRolls(rolls).map(problem => `workshop: ${problem}`));
     const seeded = inspectSeededPairings();
     failures.push(...seeded.problems);
     const melodies = inspectMelodies(seeds);
@@ -221,6 +265,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     const lines = [
         `${String(library.length)} library tunes and ${String(references.length * 3)} reference recipes compile, in range`,
         `${String(all.length)} pairings with a stand-in melody and ${String(seeded.recipes)} with a generated one compile, in range`,
+        `${String(rolls)} workshop rolls keep their locks and compile, in range`,
         `${String(melodies.melodies)} generated melodies: steps at least ${(melodies.fewestSteps * 100).toFixed(0)} % of moves, widest move ${String(melodies.widestMove)} semitones, widest span ${String(melodies.widestSpan)}, bar 1's rhythm back at least ${String(melodies.fewestReturns)} times in eight bars`,
     ];
     return { lines, failures };
