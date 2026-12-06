@@ -30,6 +30,14 @@
                     </label>
                 </div>
             </section>
+            <div class="rate" id="rate" hidden>
+                <div class="verdicts" role="group" aria-label="Verdict on this tune">
+                    <button type="button" class="verdict" data-verdict="keep" aria-pressed="false" title="Keep (Y)">Keep <kbd>Y</kbd></button>
+                    <button type="button" class="verdict" data-verdict="maybe" aria-pressed="false" title="Maybe (M)">Maybe <kbd>M</kbd></button>
+                    <button type="button" class="verdict" data-verdict="drop" aria-pressed="false" title="Drop (D)">Drop <kbd>D</kbd></button>
+                </div>
+                <input id="remark" class="remark" type="text" maxlength="200" placeholder="Remark (R)" aria-label="Remark on this tune">
+            </div>
             <div class="roll" id="roll" hidden>
                 <canvas id="roll-canvas"></canvas>
                 <div id="roll-bar" class="roll-bar"></div>
@@ -40,7 +48,11 @@
     <main>
         <div class="tools">
             <div id="styles" class="styles" role="group" aria-label="Show style"></div>
-            <input id="search" class="search" type="search" placeholder="Find a tune" aria-label="Find a tune by name, style or key">
+            <div class="tools-side">
+                <button id="unrated-first" class="toggle" type="button" aria-pressed="false" title="Unrated tunes first (U)">Unrated first</button>
+                <button id="open-verdicts" class="toggle" type="button" title="Export or import verdicts (E)">Verdicts</button>
+                <input id="search" class="search" type="search" placeholder="Find a tune" aria-label="Find a tune by name, style or key">
+            </div>
         </div>
         <table class="tunes">
             <thead>
@@ -52,6 +64,7 @@
                     <th scope="col" class="col-num">Tempo</th>
                     <th scope="col" class="col-meter">Meter</th>
                     <th scope="col" class="col-num">Length</th>
+                    <th scope="col" class="col-verdict">Verdict</th>
                 </tr>
             </thead>
             <tbody id="tunes"></tbody>
@@ -65,8 +78,25 @@
             <span><kbd>0</kbd>–<kbd>9</kbd> style</span>
             <span><kbd>/</kbd> find</span>
             <span><kbd>−</kbd> <kbd>+</kbd> volume</span>
+            <span><kbd>Y</kbd> <kbd>M</kbd> <kbd>D</kbd> keep, maybe, drop</span>
+            <span><kbd>R</kbd> remark</span>
+            <span><kbd>U</kbd> unrated first</span>
+            <span><kbd>E</kbd> export or import</span>
         </footer>
     </main>
+    <dialog id="verdicts-dialog" class="verdicts-dialog" aria-labelledby="verdicts-title">
+        <form method="dialog">
+            <h2 id="verdicts-title">Verdicts</h2>
+            <p class="facts">One line per tune: the verdict, the tune's id, then the remark. Copy it to hand it on; paste lines in this format and import them to bring verdicts back. An imported line replaces that tune's verdict; the others stay.</p>
+            <textarea id="verdicts-text" rows="12" spellcheck="false" aria-label="Verdicts as text"></textarea>
+            <p id="verdicts-status" class="dialog-status" role="status"></p>
+            <div class="dialog-actions">
+                <button id="copy-verdicts" type="button" class="toggle">Copy</button>
+                <button id="import-verdicts" type="button" class="toggle">Import</button>
+                <button value="close" class="toggle">Close</button>
+            </div>
+        </form>
+    </dialog>
     <script type="module" src="src/main.ts"></script>
 </body>
 </html>

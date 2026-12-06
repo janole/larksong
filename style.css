@@ -7,6 +7,7 @@
     --mist: #a59cb5;
     --lark: #e9b44c;
     --moss: #8fb573;
+    --rose: #d98a8a;
     --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
     --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -67,6 +68,37 @@ h2 { margin: 0; font: 400 30px/1.1 var(--serif); }
 .roll-head { width: 2px; margin-left: -1px; background: var(--lark); box-shadow: 0 0 8px var(--lark); }
 body.playing .roll-bar, body.playing .roll-head { display: block; }
 
+/* The verdict on the tune in the panel. */
+.rate { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.verdicts { display: flex; gap: 6px; }
+.verdict, .toggle {
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    font-size: 13px;
+}
+.verdict kbd { margin-left: 4px; font-size: 11px; color: var(--mist); }
+.verdict[data-verdict="keep"][aria-pressed="true"] { background: var(--moss); border-color: var(--moss); color: var(--dusk); }
+.verdict[data-verdict="maybe"][aria-pressed="true"] { background: var(--lark); border-color: var(--lark); color: var(--dusk); }
+.verdict[data-verdict="drop"][aria-pressed="true"] { background: var(--rose); border-color: var(--rose); color: var(--dusk); }
+.verdict[aria-pressed="true"] kbd { color: var(--dusk); border-color: rgba(34, 29, 48, 0.4); }
+.toggle[aria-pressed="true"] { background: var(--paper); color: var(--dusk); border-color: var(--paper); }
+.remark {
+    flex: 1;
+    min-width: 200px;
+    padding: 5px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.18);
+    color: var(--paper);
+    font: inherit;
+    font-size: 14px;
+}
+.remark::placeholder { color: var(--mist); }
+.remark:disabled { opacity: 0.55; }
+
 /* The list. */
 main { padding-top: 18px; padding-bottom: 48px; }
 .tools { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
@@ -85,6 +117,7 @@ main { padding-top: 18px; padding-bottom: 48px; }
 .style small { color: var(--mist); font-size: 11px; font-variant-numeric: tabular-nums; }
 .style[aria-pressed="true"] { background: var(--paper); color: var(--dusk); border-color: var(--paper); }
 .style[aria-pressed="true"] small { color: var(--dusk); }
+.tools-side { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .search {
     width: 220px;
     padding: 6px 12px;
@@ -126,6 +159,37 @@ main { padding-top: 18px; padding-bottom: 48px; }
 .mini-roll { display: block; width: 120px; height: 22px; opacity: 0.75; }
 .tune.on .mini-roll { opacity: 1; }
 
+.tunes .col-verdict { width: 64px; font-size: 13px; }
+.col-verdict[data-verdict="keep"] { color: var(--moss); }
+.col-verdict[data-verdict="maybe"] { color: var(--lark); }
+.col-verdict[data-verdict="drop"] { color: var(--rose); }
+.col-verdict[title]:not([title=""])::after { content: " ✎"; color: var(--mist); }
+
+/* Export and import. */
+.verdicts-dialog {
+    width: min(720px, calc(100vw - 32px));
+    padding: 22px 24px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--dusk-raised);
+    color: var(--paper);
+}
+.verdicts-dialog::backdrop { background: rgba(15, 12, 22, 0.7); }
+.verdicts-dialog h2 { font-size: 24px; }
+.verdicts-dialog textarea {
+    width: 100%;
+    margin-top: 12px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--dusk);
+    color: var(--paper);
+    font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    resize: vertical;
+}
+.dialog-status { min-height: 1.5em; margin: 8px 0; color: var(--lark); font-size: 13px; }
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
 .empty { color: var(--mist); padding: 24px 0; }
 
 .keys { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 28px; color: var(--mist); font-size: 12px; }
@@ -139,6 +203,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 4px; border: 1px solid
     .facts { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .roll { height: 64px; }
     .col-roll, .col-meter { display: none; }
-    .search { width: 100%; }
+    .tools-side { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.search { width: 100%; }
     .keys { display: none; }
 }

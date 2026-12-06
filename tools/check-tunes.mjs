@@ -48,6 +48,17 @@ try
         if (!(report.difference <= sameSamples)) fail(`two renders differ by up to ${report.difference}`);
         console.log(`${report.id.padEnd(22)} peak ${report.peak.toFixed(3)}  RMS ${report.rms.toFixed(4)}  quietest bar ${String(report.quietestBar).padStart(2)} ${report.quietestRms.toFixed(4)}  renders differ ${report.difference.toExponential(1)}`);
     }
+    // The verdict export reads back as written, and a line that isn't a verdict is reported, not taken.
+    const roundTrip = await page.evaluate(() =>
+    {
+        const { formatRatings, parseRatings } = window.larksong;
+        const ratings = new Map([["mothlight", { verdict: "keep", remark: "the bells" }], ["walled-town", { verdict: "drop", remark: "" }], ["#recipe=abc", { verdict: "maybe", remark: "too busy, ends nowhere" }]]);
+        const text = formatRatings(ratings, ["mothlight", "walled-town", "the-aqueduct"], "2026-01-01");
+        const read = parseRatings(text + "keeper mothlight nope\n");
+        return { same: JSON.stringify([...read.ratings]) === JSON.stringify([...ratings]), rejected: read.rejected };
+    });
+    if (!roundTrip.same) failures.push("verdicts: the export does not read back as written");
+    if (roundTrip.rejected.length !== 1) failures.push(`verdicts: expected one rejected line, got ${roundTrip.rejected.length}`);
     failures.push(...errors.map(error => `page error: ${error}`));
 }
 finally
