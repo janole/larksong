@@ -160,7 +160,7 @@
     <dialog id="entry-dialog" class="verdicts-dialog" aria-labelledby="entry-title">
         <form method="dialog">
             <h2 id="entry-title">Library entry</h2>
-            <p class="facts">This tune as a library file, its notes written out so a later change to the generator leaves it as it was heard. Save it as <code id="entry-path"></code>, add it to <code>src/library/index.ts</code>, and run <code>pnpm run level</code> for its trim.</p>
+            <p class="facts">This tune as a library file, its notes written out so a later change to the generator leaves it as it was heard. Save it as <code id="entry-path"></code>, add it to <code>src/library/index.ts</code>, and level it with <code>await larksong.level()</code> in the console (it plays at trim 1 until then).</p>
             <label class="entry-name">Name <input id="entry-name" type="text" maxlength="60" spellcheck="false"></label>
             <textarea id="entry-text" rows="14" spellcheck="false" readonly aria-label="Library file"></textarea>
             <p id="entry-status" class="dialog-status" role="status"></p>

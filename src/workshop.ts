@@ -4,7 +4,6 @@
 
 import { pitchClass, tonicName } from "./harmony.ts";
 import { densities } from "./melody.ts";
-import { sequence } from "./random.ts";
 import type { Blocks, Melody, Recipe, WrittenMelody } from "./recipe.ts";
 import type { Score } from "./score.ts";
 
@@ -65,13 +64,6 @@ function choose<T extends { id: string }>(list: readonly T[], id: string | undef
     if (rolled) {return pick(list, random, current);}
     if (!current) {throw new Error(`a recipe to keep parts from names no block "${String(id)}"`);}
     return current;
-}
-
-/** `count` recipes rolled whole from one seed, the same every time: for checks over many rolled tunes. */
-export function rolledRecipes(count: number, seed: number, blocks: Blocks): Recipe[]
-{
-    const stream = sequence(seed);
-    return Array.from({ length: count }, () => rollRecipe(null, new Set(parts), blocks, stream));
 }
 
 // A value as a TypeScript literal in the house style: unquoted keys where they can be, double

@@ -31,7 +31,7 @@ jobs:
 
       # No esbuild rebuild step: Vite 8 bundles with Rolldown, so the tree has no esbuild.
 
-      # Build, type check, lint and the data check, which runs in Node. The render check is run
-      # by hand.
+      # Build, type check, lint and the data check, which runs in Node. Nothing here opens a
+      # browser: the render check is a manual step in the console of the built page.
       - name: Run QA
         run: pnpm run qa:ci

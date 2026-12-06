@@ -5,7 +5,7 @@ import { progressions } from "./progressions.ts";
 import { styles } from "./styles.ts";
 import trimData from "./trims.json" with { type: "json" };
 
-// Written by `pnpm run level` from each style's reference recipe, never by hand.
+// As `larksong.level()` measures them in the page, on each style's reference recipe; never set by hand.
 const trims: Readonly<Partial<Record<string, number>>> = trimData;
 
 /** Every block a recipe can name, and each style's trim. */

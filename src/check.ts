@@ -1,4 +1,4 @@
-// What the render check and `pnpm run level` measure in the page: a score's notes against its
+// What the render check and the levelling measure in the page, run by hand from the console: a score's notes against its
 // instruments' ranges, its level after the limiter, its quietest bar, whether two renders give the
 // same samples, and the trim that brings it to the target level. The checks that need no audio are
 // in check-data.ts, which runs in Node.
@@ -14,7 +14,6 @@ import { compile, progressionBars } from "./recipe.ts";
 import { levels, renderScore } from "./render.ts";
 import type { Score } from "./score.ts";
 import { ranges } from "./voices.ts";
-import { rolledRecipes } from "./workshop.ts";
 
 /** The RMS every library tune is trimmed to. */
 export const targetRms = 0.065;
@@ -132,17 +131,6 @@ export async function levelTrim(score: Score, target = targetRms): Promise<numbe
     return trim;
 }
 
-// A rolled tune's trim aims its peak a little under the render check's limit, since the limiter
-// bends the scale at the top.
-const rolledPeak = 0.48;
-
-/** The trim a rolled tune plays at: one render at its style's trim, scaled to the target RMS, or less where that would lift its peak past 0.48. */
-export async function rolledTrim(score: Score): Promise<number>
-{
-    const { rms, peak } = levels(await renderScore(score));
-    return score.trim * Math.min(targetRms / rms, rolledPeak / peak);
-}
-
 /** Where two scores differ in timing, mix, instruments or notes, as messages; empty when they play the same. Names, blurbs and trims are not compared. `allowed` names, by track name, the bars whose notes are known to differ: those must differ, and nothing else may. */
 export function differences(a: Score, b: Score, allowed: Readonly<Partial<Record<string, readonly number[]>>> = {}): string[]
 {
@@ -195,6 +183,18 @@ function degreeTerm(mode: Mode, semitones: number): string
     const exact = steps.indexOf(within);
     const term = exact >= 0 ? String(exact + 1) : `#${String(steps.indexOf(within - 1) + 1)}`;
     return term + (octave > 0 ? "'".repeat(octave) : ",".repeat(-octave));
+}
+
+/** Measures every library tune's trim and each style's (on its reference recipe) and returns the two trim files, `src/library/trims.json` and `src/blocks/trims.json`, as text to paste in. A manual step, from the console of the built page. */
+export async function level(): Promise<{ library: string; blocks: string }>
+{
+    const round = (trim: number): number => Math.round(trim * 10_000) / 10_000;
+    const tunes: Record<string, number> = {};
+    for (const score of library) {tunes[score.id] = round(await levelTrim(score));}
+    const styles = Object.fromEntries(Object.entries(await levelStyleTrims()).map(([id, trim]) => [id, round(trim)]));
+    const files = { library: `${JSON.stringify(tunes, null, 4)}\n`, blocks: `${JSON.stringify(styles, null, 4)}\n` };
+    console.log(`src/library/trims.json:\n${files.library}\nsrc/blocks/trims.json:\n${files.blocks}`);
+    return files;
 }
 
 /** A stand-in melody for a progression that has no written one in the style's meter: each chord's root, third, fifth and third, a beat each, so a pairing compiles and sounds with a lead. */
@@ -276,7 +276,7 @@ function judge(report: RenderReport & { difference?: number }, peak: number, onT
     if (report.rms < rmsWindow[0] || report.rms > rmsWindow[1]) {found.push(`RMS ${report.rms.toFixed(4)} is outside ${rmsWindow.join(" to ")}`);}
     if (report.peak > peak) {found.push(`peak ${report.peak.toFixed(3)} is above ${String(peak)}`);}
     if (report.quietestRms < silentBar) {found.push(`bar ${String(report.quietestBar)} is silent (RMS ${report.quietestRms.toFixed(5)})`);}
-    if (onTarget && Math.abs(report.rms / targetRms - 1) > trimTolerance) {found.push(`trim is stale: RMS ${report.rms.toFixed(4)}, wants ${String(targetRms)}; run pnpm run level`);}
+    if (onTarget && Math.abs(report.rms / targetRms - 1) > trimTolerance) {found.push(`trim is stale: RMS ${report.rms.toFixed(4)}, wants ${String(targetRms)}; run await larksong.level() in the page`);}
     if (report.difference !== undefined && !(report.difference <= sameSamples)) {found.push(`two renders differ by up to ${String(report.difference)}`);}
     return found;
 }
@@ -284,13 +284,10 @@ function judge(report: RenderReport & { difference?: number }, peak: number, onT
 /**
  * The render check, one render at a time so it stays light: every library tune and every style's
  * reference recipe in three keys rendered twice (in level, no silent bar, trim on target, the same
- * samples twice), with `pairings` every pairing with a stand-in melody once, and with `rolled`
- * that many recipes rolled whole (the same ones every time), each once at its style's trim, which
- * is only reported, and once at the trim the workshop plays it at, which must be in level. Logs a
- * line per tune as it goes, so it can be run from the console of the built page in any Chromium
- * browser.
+ * samples twice), and with `pairings` every pairing with a stand-in melody once. A manual step,
+ * in no gate: run it from the console of the built page in Chrome. Logs a line per tune as it goes.
  */
-export async function renderCheck(options: { pairings?: boolean; rolled?: number } = {}): Promise<{ lines: string[]; failures: string[] }>
+export async function renderCheck(options: { pairings?: boolean } = {}): Promise<{ lines: string[]; failures: string[] }>
 {
     const lines: string[] = [];
     const failures: string[] = [];
@@ -322,22 +319,6 @@ export async function renderCheck(options: { pairings?: boolean; rolled?: number
             const report = await inspectPairing(pairing);
             record(report, judge(report, pairingPeakLimit, false));
         }
-    }
-    if (options.rolled)
-    {
-        const atStyleTrim: number[] = [];
-        for (const recipe of rolledRecipes(options.rolled, 1, blocks))
-        {
-            const score = compile(recipe, blocks);
-            const trim = await rolledTrim(score);
-            const { report } = await examine({ ...score, trim });
-            atStyleTrim.push(report.rms * score.trim / trim);
-            record(report, judge(report, peakLimit, false));
-        }
-        const outside = atStyleTrim.filter(rms => rms < rmsWindow[0] || rms > rmsWindow[1]).length;
-        const line = `${String(atStyleTrim.length)} rolled recipes at their style's trim would land at about RMS ${Math.min(...atStyleTrim).toFixed(4)} to ${Math.max(...atStyleTrim).toFixed(4)}, ${String(outside)} outside ${rmsWindow.join(" to ")}`;
-        lines.push(line);
-        console.log(line);
     }
     console.log(failures.length > 0 ? `Render check failed:\n${failures.join("\n")}` : "Render check passed.");
     return { lines, failures };

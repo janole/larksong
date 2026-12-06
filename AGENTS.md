@@ -12,14 +12,23 @@ pnpm run ok  # => build + typecheck + lint:fix + test
 data check (`tools/check-data.mjs`), in Node with no browser and no audio, in
 about half a minute: every library tune, reference recipe and pairing of style
 and progression compiles in range, links round-trip, references reproduce
-their library tunes, trim files match, the melody generator's rules hold
-over 1,000 seeds per style and progression, and the workshop's dice keep
-their locks and make recipes that compile. Levels need a render, which is
-heavy: the render check (`pnpm run test:render`, or `await
-larksong.renderCheck()` in the console of the built page) is run by hand, by
-the operator or when a change touches sound, instruments, mix or trims; do
-not run it as part of every change, and run one at a time. When a tune is added or changed, run `pnpm run level` and commit
-`src/library/trims.json`; never set a trim by hand.
+their library tunes, no trim names a tune or style that's gone, the melody
+generator's rules hold over 1,000 seeds per style and progression, and the
+workshop's dice keep their locks and make recipes that compile.
+
+**No browser tests, for now.** Larksong is private and has one listener, so
+nothing in the gate or CI opens a browser, and agents don't start one either:
+no Playwright, no headless Chrome, no browser automation. Rendering audio is
+heavy and heats the operator's laptop. When a change needs a look or a
+listen in the page, say so in the PR and ask the operator to check it in
+Chrome. The render check (`await larksong.renderCheck()`) and the levelling
+(`await larksong.level()`, which prints the two trim files to paste in) stay
+in the console of the built page as manual steps the operator may run; they
+are never part of a gate. If Larksong becomes a real project, automatic
+browser and level checks may come back.
+
+A tune or style without a trim plays at trim 1 until it is levelled; never
+set a trim by hand.
 
 For documentation-only changes, do not run the full gate by default.
 
@@ -69,10 +78,12 @@ written and generated in code, synthesized with the Web Audio API.
 - If the branch falls behind `main`, merge `main` into it. Never rebase a
   pushed branch, never force-push, never push to `main` directly.
 - Keep mechanical reformatting in its own PR, apart from hand-written changes.
-- Check each change in the built app in a browser, not just with the gate.
-- Nobody but the operator can hear a tune. For any change to how something
-  sounds, measure it (an offline render's peak and RMS after the limiter) and
-  say in the PR what was measured and that it has not been heard.
+- Don't open a browser to check a change (see "No browser tests, for now").
+  Where a change shows in the page, say in the PR what the operator should
+  look at or listen to in Chrome.
+- Nobody but the operator can hear a tune. For a change to how something
+  sounds, say in the PR that it has not been heard; the operator judges it by
+  ear.
 
 ## Architecture Guardrails
 

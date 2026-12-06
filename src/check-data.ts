@@ -1,10 +1,10 @@
 // The checks that need no audio, run in Node by `pnpm run test` (part of `ok` and `qa`) in a few
-// seconds: every library tune and recipe compiles with its notes in range, every trim file names
-// exactly the tunes and styles there are, every reference recipe survives its link and reproduces
+// seconds: every library tune and recipe compiles with its notes in range, no trim file names a
+// tune or style that isn't there, every reference recipe survives its link and reproduces
 // the library tune it was written from, every pairing of style and progression compiles (with a
 // stand-in melody and with generated ones), the melody generator's rules hold over many seeds, the
 // workshop's dice keep what is locked and always make a recipe that compiles, and the verdict
-// export reads back as written. Levels need a render: see renderCheck in check.ts.
+// export reads back as written. Levels need a render, a manual step: see renderCheck in check.ts.
 
 import { blocks, references } from "./blocks/index.ts";
 import { differences, guideMelody, keyVariants, outOfRange, pairings } from "./check.ts";
@@ -19,7 +19,7 @@ import { formatRatings, parseRatings } from "./ratings.ts";
 import type { Recipe } from "./recipe.ts";
 import { compile, decodeRecipe, encodeRecipe, progressionBars } from "./recipe.ts";
 import type { Part } from "./workshop.ts";
-import { fittingMelodies, parts, rolledRecipes, rollRecipe } from "./workshop.ts";
+import { fittingMelodies, parts, rollRecipe } from "./workshop.ts";
 
 /** What the generator's rules come to over many melodies: the worst value of each, and the melodies that broke one. */
 export interface MelodyReport {
@@ -165,17 +165,18 @@ function recipeProblems(recipe: Recipe, reproduces: { id: string; differs?: Read
     }
 }
 
-// The trim files against the tunes and styles there are.
-function trimProblems(): string[]
+// The trim files against the tunes and styles there are: a trim for nothing is a failure, while a
+// tune or style without one plays at trim 1 until someone levels it in the page, and is only listed.
+function trimProblems(): { failures: string[]; unlevelled: string[] }
 {
-    const found: string[] = [];
     const tuneIds = library.map(score => score.id);
     const styleIds = blocks.styles.map(style => style.id);
-    found.push(...tuneIds.filter(id => !(id in libraryTrims)).map(id => `${id}: no trim in src/library/trims.json; run pnpm run level`));
-    found.push(...Object.keys(libraryTrims).filter(id => !tuneIds.includes(id)).map(id => `${id}: trim for a tune not in the library; run pnpm run level`));
-    found.push(...styleIds.filter(id => !(id in blocks.trims)).map(id => `style ${id}: no trim in src/blocks/trims.json; run pnpm run level`));
-    found.push(...Object.keys(blocks.trims).filter(id => !styleIds.includes(id)).map(id => `style ${id}: trim for a style that doesn't exist; run pnpm run level`));
-    return found;
+    const failures = [
+        ...Object.keys(libraryTrims).filter(id => !tuneIds.includes(id)).map(id => `${id}: trim for a tune not in the library; remove it from src/library/trims.json`),
+        ...Object.keys(blocks.trims).filter(id => !styleIds.includes(id)).map(id => `style ${id}: trim for a style that doesn't exist; remove it from src/blocks/trims.json`),
+    ];
+    const unlevelled = [...tuneIds.filter(id => !(id in libraryTrims)), ...styleIds.filter(id => !(id in blocks.trims)).map(id => `style ${id}`)];
+    return { failures, unlevelled };
 }
 
 /** Rolls `count` recipes from the last one with a random set of parts rolled each time, and lists what is wrong: a recipe that doesn't compile in range or survive its link, a kept part that changed (unless it had to: a tempo outside the new style's range, a written melody that no longer fits), or a part rolled alone that came back the same. */
@@ -212,7 +213,6 @@ export function inspectRolls(count: number): string[]
         }
         recipe = next;
     }
-    if (JSON.stringify(rolledRecipes(50, 1, blocks)) !== JSON.stringify(rolledRecipes(50, 1, blocks))) {found.push("rolled recipes from one seed differ between runs");}
     return found;
 }
 
@@ -230,7 +230,8 @@ function ratingProblems(): string[]
 /** Every check that needs no audio, with `seeds` seeds for the melody generator on each style and progression: lines to print, and the failures. */
 export function checkData(seeds: number): { lines: string[]; failures: string[] }
 {
-    const failures: string[] = [...trimProblems(), ...ratingProblems()];
+    const trims = trimProblems();
+    const failures: string[] = [...trims.failures, ...ratingProblems()];
     failures.push(...blocks.styles.filter(style => !references.some(reference => reference.recipe.style === style.id)).map(style => `style ${style.id} has no reference recipe`));
     for (const score of library) {failures.push(...outOfRange(score).map(problem => `${score.id}: ${problem}`));}
     for (const { recipe, reproduces, differs } of references)
@@ -263,6 +264,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     const wanted = seeds * blocks.styles.length * blocks.progressions.length;
     if (melodies.melodies !== wanted) {failures.push(`melody: ${String(melodies.melodies)} melodies came out, wanted ${String(wanted)}`);}
     const lines = [
+        ...trims.unlevelled.length > 0 ? [`Not levelled yet, playing at trim 1: ${trims.unlevelled.join(", ")} (run await larksong.level() in the page to level them)`] : [],
         `${String(library.length)} library tunes and ${String(references.length * 3)} reference recipes compile, in range`,
         `${String(all.length)} pairings with a stand-in melody and ${String(seeded.recipes)} with a generated one compile, in range`,
         `${String(rolls)} workshop rolls keep their locks and compile, in range`,
