@@ -6,7 +6,9 @@ import { openApp, root } from "./page.mjs";
 // page errors, no bar is silent, its level after the limiter is in the window, its trim is the one
 // `pnpm run level` measured, and two renders give the same samples. Every style's reference recipe
 // passes the same in its own key and two others (its trim on target only in its own key), its link
-// decodes back to it, and one written from a library tune reproduces that tune note for note.
+// decodes back to it, and one written from a library tune reproduces that tune note for note
+// (or differs only in the bars it declares). And every pairing of a style and a progression, in
+// three keys, with a stand-in melody of chord tones: compiles, stays in range, is in level.
 
 const rmsWindow = [0.05, 0.08];
 const peakLimit = 0.5;
@@ -17,6 +19,11 @@ const trimTolerance = 0.01;
 // Chromium's oscillators are not bit-exact from one render to the next: two renders may differ
 // by a few float32 steps. Anything above -120 dBFS is a real difference.
 const sameSamples = 1e-6;
+// A pairing carries a stand-in melody whose notes meet the accompaniment's by chance, and the limiter
+// (threshold 0.5, 3 ms attack) lets the odd transient through: allow it that much overshoot.
+const pairingPeakLimit = 0.52;
+// Renders run in parallel in the page; this many at once.
+const parallel = 12;
 
 const trims = JSON.parse(readFileSync(root + "src/library/trims.json", "utf8"));
 const styleTrims = JSON.parse(readFileSync(root + "src/blocks/trims.json", "utf8"));
@@ -32,6 +39,30 @@ try
         return { target: targetRms, ids: library.map(score => score.id), styleIds: blocks.styles.map(style => style.id), reports, recipes: await inspectRecipes() };
     });
     failures.push(...recipes.problems);
+    const pairings = await page.evaluate(async parallel =>
+    {
+        const { pairings, inspectPairing } = window.larksong;
+        const list = pairings();
+        const reports = [];
+        let next = 0;
+        await Promise.all(Array.from({ length: parallel }, async () =>
+        {
+            while (next < list.length) reports.push(await inspectPairing(list[next++]));
+        }));
+        return reports;
+    }, parallel);
+    for (const report of pairings)
+    {
+        const fail = message => failures.push(`${report.id}: ${message}`);
+        report.problems.forEach(fail);
+        if (report.problems.some(problem => problem.startsWith("does not compile"))) continue;
+        if (report.rms < rmsWindow[0] || report.rms > rmsWindow[1]) fail(`RMS ${report.rms.toFixed(4)} is outside ${rmsWindow.join(" to ")}`);
+        if (report.peak > pairingPeakLimit) fail(`peak ${report.peak.toFixed(3)} is above ${pairingPeakLimit}`);
+        if (report.quietestRms < silentBar) fail(`bar ${report.quietestBar} is silent (RMS ${report.quietestRms.toFixed(5)})`);
+    }
+    const span = values => `${Math.min(...values).toFixed(3)} to ${Math.max(...values).toFixed(3)}`;
+    const measured = pairings.filter(report => report.rms > 0);
+    console.log(`${pairings.length} pairings of style and progression: RMS ${span(measured.map(report => report.rms))}, peak ${span(measured.map(report => report.peak))}, quietest bar from ${Math.min(...measured.map(report => report.quietestRms)).toFixed(4)}`);
     for (const id of styleIds)
     {
         if (!(id in styleTrims)) failures.push(`style ${id}: no trim in src/blocks/trims.json; run pnpm run level`);

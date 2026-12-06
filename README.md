@@ -6,7 +6,7 @@ The project starts from six tunes written for [Mosslight](https://github.com/jan
 
 ## Where it is going
 
-The app plays the six tunes from TypeScript modules on a library page, and a recipe compiles a tune from blocks (the first blocks reproduce Mothlight); the rest is to come. The plan, in steps:
+The app plays the six tunes from TypeScript modules on a library page, and a recipe compiles a tune from blocks (six styles, which play the six tunes again from recipes, and sixteen progressions); the rest is to come. The plan, in steps:
 
 1. **A library.** The lab's synth and sequencer as TypeScript modules, and the tunes as data, with a page to browse and play them. More hand-written tunes follow.
 2. **Blocks.** A tune put together from parts: a style (instruments and rhythm patterns), a chord progression, a tempo and a key.
@@ -34,7 +34,7 @@ The three layers stay apart: instruments (how a note sounds), tunes (which notes
 - `src/check.ts`: what the tune check and the levelling measure in the page: notes against each instrument's range, level, the quietest bar, the difference between two renders, and the trim that reaches the target RMS of 0.065.
 - `src/harmony.ts`: modes (major, minor, dorian, mixolydian), keys, scale degrees and the triads roman numerals name.
 - `src/recipe.ts`: the `Recipe` type and `compile`, which turns a recipe into a score, and the recipe's link (`encodeRecipe`, `decodeRecipe`); see "Recipes" below.
-- `src/blocks/`: the blocks recipes are made of: `styles.ts`, `progressions.ts` and `melodies.ts`, and in `index.ts` one reference recipe per style. `trims.json` holds each style's trim, written by `pnpm run level`.
+- `src/blocks/`: the blocks recipes are made of: `styles.ts` (six), `progressions.ts` (sixteen) and `melodies.ts` (the six tunes' melodies), and in `index.ts` one reference recipe per style, which plays that style's lab tune. `trims.json` holds each style's trim, written by `pnpm run level`.
 - `src/random.ts`: the seeded stream behind every bit of noise, so a score renders the same every time.
 - `src/library/`: the tunes as scores, one file each, listed in `index.ts`. `bars.ts` holds the helpers that spell accompaniments out from chord names. `trims.json` holds each tune's trim, written by `pnpm run level`.
 - `tools/`: the Node scripts that drive the built page in Playwright: `check-tunes.mjs` (the tune check), `level-tunes.mjs` (`pnpm run level`) and `page.mjs`, which opens the page offline.
@@ -77,14 +77,29 @@ A recipe is a tune named by its parts: a style, a progression, a key, a tempo an
 { style: "music-box-waltz", progression: "mothlight", key: { tonic: "e", mode: "minor" }, tempo: 84, melody: { written: "mothlight" } }
 ```
 
-- A **progression** is roman numerals in a mode, one per bar or two joined by `-` (half a bar each), 8 or 16 bars, with its A and B sections and a mood. Upper case is major, lower case minor, `°` diminished; a numeral whose case doesn't match its degree in the mode throws. `i VII i v` in dorian plays in any key.
-- A **style** is a meter, a tempo range, the room and echo, the lead (its instrument and range) and the other tracks. A track's pattern is one bar in the notation with chord terms for notes: `R` the root, `3` and `5` the third and fifth above it, `C` the whole chord with each tone in the octave from the track's lowest note (which keeps a pad's voicing close from chord to chord), `_` a rest; each `'` lifts a term an octave and each `,` lowers it. A root is the lowest note of its pitch class in the track's register; a track may list several patterns, and each bar takes the first whose notes stay in the register. A drum track is played as written.
+- A **progression** is roman numerals in a mode, one per bar or two joined by `-` (half a bar each), 8 or 16 bars, with its A and B sections and a mood. Upper case is major, lower case minor, `°` diminished; a numeral whose case doesn't match its degree in the mode throws, except `V`, which is always the major dominant (with the raised leading tone, as in harmonic minor). A figure inverts a chord: `V6` has its third in the bass, `I64` its fifth. `i VII i v` in dorian plays in any key.
+- A **style** is a meter, a tempo range, the room and echo, the lead (its instrument and range) and the other tracks. A track's pattern is one bar in the notation with chord terms for notes: `R` the root, `B` the bass note (the root unless the chord is inverted), `3` and `5` the third and fifth above the root, `C` the whole chord with each tone in the octave from the track's lowest note (which keeps a pad's voicing close from chord to chord), `C1` to `C3` the first to third note of that chord counting up (for arpeggios that start from the same floor whatever the chord), `_` a rest, and terms in brackets sound together (`[R 5]:12`, a drone's open fifth); each `'` lifts a term an octave and each `,` lowers it. A root is the lowest note of its pitch class in the track's register; a track may list several patterns, and each bar takes the first whose notes stay in the register. A track may also have `split` patterns for a bar that changes chord halfway, and `ends` patterns for the last bar of an A or a B section (the 16-bit town's harp run). A drum track is played as written.
 - A **written melody** is bars of scale degrees (`1` to `7`, `#` or `b` in front for a note outside the mode, `'` and `,` for octaves) over a named progression and meter. It follows the key, and the style's lead plays it in the octave that fits the lead's range, nearest the middle of it.
 - A melody can also be a seed. Those don't compile yet: that comes with the melody generator.
 
 A recipe packs into a short link fragment, `1.smusic-box-waltz.pmothlight.kem.t84.wmothlight`, and back. As in BeepBox's song links, it starts with a version, so old links keep decoding when the format changes, and each field starts with a one-letter tag: `s` style, `p` progression, `k` key (tonic with `s` for sharp, then `M` major, `m` minor, `d` dorian or `x` mixolydian), `t` tempo, then `w` and a written melody's id or `r` and a seed in base 36. Unlike BeepBox, blocks are named by id rather than by their position in a list, so adding or reordering blocks breaks no link.
 
-The first blocks are the music-box waltz style, Mothlight's progression and its melody. In the console of the built page:
+The first blocks are the styles of the six tunes, each of which plays its tune again from a recipe, their six progressions and melodies, and ten more progressions:
+
+| Style | Plays again | Tempo range |
+| --- | --- | --- |
+| `chiptune` | Cloak & Lantern | 112 to 144 |
+| `medieval-folk` | Over the Log Bridge | 60 to 84 |
+| `music-box-waltz` | Mothlight | 72 to 96 |
+| `16-bit-town` | Walled Town, but for four bars (below) | 96 to 120 |
+| `ambient` | The Aqueduct | 64 to 88 |
+| `cosy-guitar` | Evening Walk | 88 to 112 |
+
+The progressions are the six tunes' (each with the tune's id) and `four-chords`, `doo-wop` and `canon` in major, `lament`, `falling-leaves` and `night-road` in minor, `dorian-vamp` and `reel` in dorian, `open-road` and `sea-breeze` in mixolydian, in 8 and 16 bars.
+
+The 16-bit town voices every chord by one rule, so it plays Walled Town with two differences: the pizzicato's G minor is g3 bb3 d4 rather than bb3 d4 g4 (bars 11 and 15), and over C/E the bass alternates e2 with g2 rather than c3 (bars 2 and 6). The reference recipe declares these bars, and the check holds it to exactly them.
+
+In the console of the built page:
 
 ```js
 const score = larksong.compile(larksong.decodeRecipe("1.smusic-box-waltz.pmothlight.kam.t84.wmothlight"), larksong.blocks)
@@ -93,7 +108,7 @@ await larksong.measure(score)  // Mothlight in A minor
 
 ## Checking and levelling tunes
 
-`pnpm run test` (part of `ok` and `qa`) checks every library tune in the built `dist/index.html`, offline. A tune fails when it doesn't compile, a note is outside its instrument's range, the page reports an error, a bar is silent (RMS under 0.005), its RMS after the limiter is outside 0.05 to 0.08, its peak is above 0.5, its trim is stale (its RMS is more than 1 % off 0.065), or two renders differ by more than 1e-6. It also checks every style's reference recipe (in `src/blocks/index.ts`) the same way in its own key and in two others of its mode, a fourth and a sixth up (the trim has to be on target only in its own key); that its link decodes back to the same recipe; and that one written from a library tune reproduces that tune note for note (instruments, mix, timing and every note). And it checks that the verdict export reads back as written. Chromium's oscillators are not bit-exact from one render to the next, so two renders of a tune differ by a few float32 steps (about 1e-7); the check allows that and nothing more.
+`pnpm run test` (part of `ok` and `qa`) checks every library tune in the built `dist/index.html`, offline. A tune fails when it doesn't compile, a note is outside its instrument's range, the page reports an error, a bar is silent (RMS under 0.005), its RMS after the limiter is outside 0.05 to 0.08, its peak is above 0.5, its trim is stale (its RMS is more than 1 % off 0.065), or two renders differ by more than 1e-6. It also checks every style's reference recipe (in `src/blocks/index.ts`) the same way in its own key and in two others of its mode, a fourth and a sixth up (the trim has to be on target only in its own key); that its link decodes back to the same recipe; and that one written from a library tune reproduces that tune note for note (instruments, mix, timing and every note), or differs in exactly the bars it declares. Every pairing of a style and a progression is checked too, in three keys (the style's own tonic, a fourth and a sixth up, in the progression's mode), with a stand-in melody of each chord's root, third and fifth a beat each: it must compile, stay in range, keep every bar audible and land in the RMS window at the style's trim, with its peak at most 0.52 (the stand-in's notes meet the accompaniment's by chance, and the limiter lets the odd transient past 0.5). The pairings render in parallel; the whole check takes about three minutes. And it checks that the verdict export reads back as written. Chromium's oscillators are not bit-exact from one render to the next, so two renders of a tune differ by a few float32 steps (about 1e-7); the check allows that and nothing more.
 
 Each tune plays at a trim that brings it to RMS 0.065. Nobody sets one by hand: after adding or changing a tune or a style, run
 

@@ -4,12 +4,13 @@
 // compiles, survives its link and reproduces the library tune it was written from. The thresholds live in the tools.
 
 import { blocks, references } from "./blocks/index.ts";
-import { pitchClass, tonicName } from "./harmony.ts";
+import type { Mode } from "./harmony.ts";
+import { modes, pitchClass, tonicName } from "./harmony.ts";
 import { library } from "./library/index.ts";
 import { compileScore } from "./notation.ts";
 import { stepOffset } from "./player.ts";
-import type { Recipe } from "./recipe.ts";
-import { compile, decodeRecipe, encodeRecipe } from "./recipe.ts";
+import type { Meter, Progression, Recipe, WrittenMelody } from "./recipe.ts";
+import { compile, decodeRecipe, encodeRecipe, meters, progressionBars } from "./recipe.ts";
 import { levels, renderScore } from "./render.ts";
 import type { Score } from "./score.ts";
 import { ranges } from "./voices.ts";
@@ -83,10 +84,13 @@ function difference(a: AudioBuffer, b: AudioBuffer): number
     return largest;
 }
 
-/** Compiles a score, checks its ranges, renders it twice and measures it. */
-export async function inspect(score: Score): Promise<TuneReport>
+/** What one render of a score shows: a tune report without the comparison of two renders. */
+export type RenderReport = Omit<TuneReport, "difference">;
+
+// Compiles a score, checks its ranges, renders it once and measures it; no render when it doesn't compile.
+async function examine(score: Score): Promise<{ report: RenderReport; buffer: AudioBuffer | null }>
 {
-    const report: TuneReport = { id: score.id, problems: [], peak: 0, rms: 0, quietestBar: 0, quietestRms: 0, difference: Infinity };
+    const report: RenderReport = { id: score.id, problems: [], peak: 0, rms: 0, quietestBar: 0, quietestRms: 0 };
     try
     {
         report.problems.push(...outOfRange(score));
@@ -94,19 +98,24 @@ export async function inspect(score: Score): Promise<TuneReport>
     catch (error)
     {
         report.problems.push(`does not compile: ${String(error)}`);
-        return report;
+        return { report, buffer: null };
     }
-    const first = await renderScore(score);
-    const second = await renderScore(score);
-    const { peak, rms } = levels(first);
-    const bars = barRms(score, first);
+    const buffer = await renderScore(score);
+    const { peak, rms } = levels(buffer);
+    const bars = barRms(score, buffer);
     const quietest = Math.min(...bars);
     report.peak = peak;
     report.rms = rms;
     report.quietestBar = bars.indexOf(quietest) + 1;
     report.quietestRms = quietest;
-    report.difference = difference(first, second);
-    return report;
+    return { report, buffer };
+}
+
+/** Compiles a score, checks its ranges, renders it twice and measures it. */
+export async function inspect(score: Score): Promise<TuneReport>
+{
+    const { report, buffer } = await examine(score);
+    return { ...report, difference: buffer ? difference(buffer, await renderScore(score)) : Infinity };
 }
 
 /** The trim that renders a score at `target` RMS, found in a few renders since the limiter bends the scale near the top. */
@@ -122,8 +131,8 @@ export async function levelTrim(score: Score, target = targetRms): Promise<numbe
     return trim;
 }
 
-/** Where two scores differ in timing, mix, instruments or notes, as messages; empty when they play the same. Names, blurbs and trims are not compared. */
-export function differences(a: Score, b: Score): string[]
+/** Where two scores differ in timing, mix, instruments or notes, as messages; empty when they play the same. Names, blurbs and trims are not compared. `allowed` names, by track name, the bars whose notes are known to differ: those must differ, and nothing else may. */
+export function differences(a: Score, b: Score, allowed: Readonly<Partial<Record<string, readonly number[]>>> = {}): string[]
 {
     const found: string[] = [];
     const same = (what: string, x: unknown, y: unknown): void =>
@@ -135,6 +144,8 @@ export function differences(a: Score, b: Score): string[]
     same("track count", a.tracks.length, b.tracks.length);
     const eventsA = compileScore(a).events;
     const eventsB = compileScore(b).events;
+    // A track's events bar by bar, as text to compare.
+    const bars = (events: typeof eventsA, index: number): string[] => Array.from({ length: a.bars }, (_, bar) => JSON.stringify(events.filter(event => event.track === index && Math.floor(event.step / a.stepsPerBar) === bar)));
     a.tracks.forEach((track, index) =>
     {
         const other = b.tracks[index];
@@ -142,14 +153,9 @@ export function differences(a: Score, b: Score): string[]
         const where = `track ${String(index + 1)} (${track.name})`;
         same(`${where} instrument`, track.instrument, other.instrument);
         same(`${where} mix`, [track.pan ?? 0, track.room ?? 0, track.echo ?? 0, track.gate ?? 0.9], [other.pan ?? 0, other.room ?? 0, other.echo ?? 0, other.gate ?? 0.9]);
-        const notesA = eventsA.filter(event => event.track === index);
-        const notesB = eventsB.filter(event => event.track === index);
-        const first = Array.from({ length: Math.max(notesA.length, notesB.length) }, (_, i) => i).find(i => JSON.stringify(notesA[i]) !== JSON.stringify(notesB[i]));
-        if (first !== undefined)
-        {
-            const event = notesA[first] ?? notesB[first];
-            found.push(`${where} notes differ from bar ${String(Math.floor((event?.step ?? 0) / a.stepsPerBar) + 1)}`);
-        }
+        const barsB = bars(eventsB, index);
+        const differing = bars(eventsA, index).flatMap((bar, i) => bar === barsB[i] ? [] : [i + 1]);
+        same(`${where} bars whose notes differ`, differing, allowed[track.name] ?? []);
     });
     return found;
 }
@@ -170,7 +176,7 @@ export async function inspectRecipes(): Promise<{ reports: RecipeReport[]; probl
 {
     const problems = blocks.styles.filter(style => !references.some(reference => reference.recipe.style === style.id)).map(style => `style ${style.id} has no reference recipe`);
     const reports: RecipeReport[] = [];
-    for (const { recipe: own, reproduces } of references)
+    for (const { recipe: own, reproduces, differs } of references)
     {
         for (const [index, recipe] of keyVariants(own).entries())
         {
@@ -190,7 +196,7 @@ export async function inspectRecipes(): Promise<{ reports: RecipeReport[]; probl
             if (reference && reproduces !== undefined)
             {
                 const tune = library.find(entry => entry.id === reproduces);
-                if (tune) {report.problems.push(...differences(score, tune).map(difference => `differs from ${tune.id}: ${difference}`));}
+                if (tune) {report.problems.push(...differences(score, tune, differs).map(difference => `differs from ${tune.id}: ${difference}`));}
                 else {report.problems.push(`reproduces "${reproduces}", which is not in the library`);}
             }
             reports.push({ ...report, reference });
@@ -205,4 +211,74 @@ export async function levelStyleTrims(): Promise<Record<string, number>>
     const trims: Record<string, number> = {};
     for (const { recipe } of references) {trims[recipe.style] = await levelTrim(compile(recipe, blocks));}
     return trims;
+}
+
+// A degree term for a note some semitones above the tonic, sharpened where the mode lacks it.
+function degreeTerm(mode: Mode, semitones: number): string
+{
+    const octave = Math.floor(semitones / 12);
+    const within = semitones - 12 * octave;
+    const steps = modes[mode];
+    const exact = steps.indexOf(within);
+    const term = exact >= 0 ? String(exact + 1) : `#${String(steps.indexOf(within - 1) + 1)}`;
+    return term + (octave > 0 ? "'".repeat(octave) : ",".repeat(-octave));
+}
+
+// A stand-in melody for a progression that has no written one in the style's meter: each chord's
+// root, third, fifth and third, a beat each, so a pairing compiles and sounds with a lead.
+function guideMelody(progression: Progression, meter: Meter): WrittenMelody
+{
+    const { bar, beat } = meters[meter];
+    const line = progressionBars(progression).map(chords => chords.flatMap(chord =>
+    {
+        const tones = [0, chord.third, chord.fifth, chord.third];
+        const notes: string[] = [];
+        for (let at = 0, i = 0; at < bar / chords.length; at += beat, i++)
+        {
+            const length = Math.min(beat, bar / chords.length - at);
+            notes.push(`${degreeTerm(progression.mode, chord.root + (tones[i % tones.length] ?? 0))}:${String(length)}`);
+        }
+        return notes;
+    }).join(" "));
+    return { id: "guide", name: "guide tones", progression: progression.id, meter, line: line.join(" | ") };
+}
+
+/** A style and a progression in one key: the style's reference tonic, or a fourth or a sixth above it, in the progression's mode. */
+export interface Pairing {
+    style: string;
+    progression: string;
+    tonic: string;
+}
+
+/** Every pairing of a style and a progression, each in three keys. Every pairing is legal: a style takes any progression. */
+export function pairings(): Pairing[]
+{
+    return blocks.styles.flatMap(style =>
+    {
+        const reference = references.find(entry => entry.recipe.style === style.id)?.recipe;
+        if (!reference) {return [];}
+        return blocks.progressions.flatMap(progression => [0, 5, 9].map(shift => ({ style: style.id, progression: progression.id, tonic: tonicName(pitchClass(reference.key.tonic) + shift) })));
+    });
+}
+
+/** Compiles a pairing with guide tones for its melody at its style's reference tempo, checks its ranges, renders it once and measures it. */
+export async function inspectPairing(pairing: Pairing): Promise<RenderReport>
+{
+    const style = blocks.styles.find(entry => entry.id === pairing.style);
+    const progression = blocks.progressions.find(entry => entry.id === pairing.progression);
+    const tempo = references.find(entry => entry.recipe.style === pairing.style)?.recipe.tempo;
+    const id = `${pairing.style} over ${pairing.progression} in ${pairing.tonic}`;
+    if (!style || !progression || tempo === undefined) {return { id, problems: ["no such style or progression"], peak: 0, rms: 0, quietestBar: 0, quietestRms: 0 };}
+    const recipe: Recipe = { style: style.id, progression: progression.id, key: { tonic: pairing.tonic, mode: progression.mode }, tempo, melody: { written: "guide" } };
+    let score: Score;
+    try
+    {
+        score = compile(recipe, { ...blocks, melodies: [guideMelody(progression, style.meter)] });
+    }
+    catch (error)
+    {
+        return { id, problems: [`does not compile: ${String(error)}`], peak: 0, rms: 0, quietestBar: 0, quietestRms: 0 };
+    }
+    const { report } = await examine(score);
+    return { ...report, id };
 }
