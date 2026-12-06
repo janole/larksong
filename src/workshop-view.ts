@@ -1,6 +1,6 @@
 // The workshop's controls: one per part of a recipe, each with a die and a lock, and a die for the
-// whole tune. They hold the recipe being made and report every change; compiling, levelling and
-// playing it is the page's business.
+// whole tune. They hold the recipe being made and report every change; compiling and playing
+// it is the page's business.
 
 import { tonicName } from "./harmony.ts";
 import { densities } from "./melody.ts";

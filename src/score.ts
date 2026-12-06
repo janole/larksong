@@ -171,5 +171,5 @@ export interface Score {
     tracks: readonly Track[];
 }
 
-/** A score as written in the library, without its trim: `pnpm run level` measures that into `src/library/trims.json`. */
+/** A score as written in the library, without its trim: `larksong.level()` in the page measures that for `src/library/trims.json`. */
 export type WrittenScore = Omit<Score, "trim">;

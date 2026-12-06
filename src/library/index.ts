@@ -7,7 +7,7 @@ import { theAqueduct } from "./the-aqueduct.ts";
 import trimData from "./trims.json" with { type: "json" };
 import { walledTown } from "./walled-town.ts";
 
-// Written by `pnpm run level`, never by hand; the render check fails when one is stale.
+// As `larksong.level()` measures them in the page, never set by hand; the render check reports a stale one.
 const trims: Readonly<Partial<Record<string, number>>> = trimData;
 
 const written: readonly WrittenScore[] = [cloakAndLantern, overTheLogBridge, mothlight, walledTown, theAqueduct, eveningWalk];

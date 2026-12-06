@@ -18,8 +18,6 @@
     "lint": "eslint . --cache --cache-strategy content",
     "lint:fix": "eslint . --cache --cache-strategy content --fix",
     "test": "node tools/check-data.mjs",
-    "test:render": "vite build && node tools/check-renders.mjs",
-    "level": "vite build && node tools/level-tunes.mjs",
     "ok": "pnpm run build && pnpm run typecheck && pnpm run lint:fix && pnpm run test",
     "qa": "pnpm run build && pnpm run typecheck && pnpm run lint && pnpm run test",
     "qa:ci": "pnpm run qa"
@@ -31,7 +29,6 @@
     "eslint-plugin-simple-import-sort": "14.0.0",
     "eslint-plugin-unicorn": "80.0.0",
     "globals": "17.14.0",
-    "playwright": "1.65.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vite": "8.4.0",

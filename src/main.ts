@@ -1,12 +1,12 @@
 // The library page: every tune in a table grouped by style, a filter and a search over it, one
 // tune playing at a time with its roll and the bar now sounding, and the tune in the URL
 // (`#tune=<id>`), and a verdict per tune (keep, maybe or drop, with a remark) that exports as
-// text. The workshop beside it puts a recipe together by hand or by dice, plays it levelled by an
-// offline render, and keeps it in the URL (`#recipe=<link>`). A `window.larksong` handle lets
+// text. The workshop beside it puts a recipe together by hand or by dice, plays it at its style's
+// trim, and keeps it in the URL (`#recipe=<link>`). A `window.larksong` handle lets
 // checks render, inspect and level tunes and recipes.
 
 import { blocks } from "./blocks/index.ts";
-import { inspect, levelStyleTrims, levelTrim, renderCheck, rolledTrim, targetRms } from "./check.ts";
+import { inspect, level, levelStyleTrims, levelTrim, renderCheck, targetRms } from "./check.ts";
 import { library } from "./library/index.ts";
 import { Player } from "./player.ts";
 import type { Rating, Verdict } from "./ratings.ts";
@@ -17,7 +17,7 @@ import { measure } from "./render.ts";
 import { drawRoll } from "./roll.ts";
 import type { Score } from "./score.ts";
 import type { Part } from "./workshop.ts";
-import { libraryEntry, parts, rolledRecipes, rollRecipe } from "./workshop.ts";
+import { libraryEntry, parts, rollRecipe } from "./workshop.ts";
 import { WorkshopControls } from "./workshop-view.ts";
 
 const player = new Player();
@@ -82,13 +82,8 @@ const ratings = loaded.ratings;
 let stored = loaded.stored;
 let unratedFirst = false;
 let view: "library" | "workshop" = "library";
-// The workshop's tune, compiled at its style's trim; it plays at the trim its render measures.
+// The workshop's tune, compiled at its style's trim.
 let workshopScore: Score | null = null;
-// Measured trims of rolled tunes by recipe link, and the one render under way, if any.
-const rolledTrims = new Map<string, number>();
-let levelling: Promise<unknown> | null = null;
-// The recipe link of the workshop tune that plays once its render is done.
-let pendingPlay: string | null = null;
 const workshop = new WorkshopControls(blocks, setRecipe);
 
 /** The tune in hand: the one playing, else the one selected in the view on screen. */
@@ -227,17 +222,16 @@ function select(score: Score): void
 
 function play(score: Score): void
 {
-    pendingPlay = null;
     select(score);
     player.play(score);
     update();
 }
 
-/** Plays a tune, or stops it when it is the one playing; a workshop tune is levelled first. */
+/** Plays a tune, or stops it when it is the one playing. */
 function toggle(score: Score): void
 {
-    if (player.score?.id === score.id) {player.stop();}
-    else if (score === workshopScore) {void playRolled(score);}
+    if (player.score === score) {player.stop();}
+    else if (score === workshopScore) {player.play(score);}
     else {play(score);}
     update();
 }
@@ -272,8 +266,7 @@ function update(): void
     }
     showPanelRating(shown);
     showEntryButton();
-    if (pendingPlay !== null && !playing) {ui.bar.textContent = "Levelling…";}
-    else if (!playing) {ui.bar.textContent = shown ? `${String(shown.bars)} bars, ${length(shown)}` : "";}
+    if (!playing) {ui.bar.textContent = shown ? `${String(shown.bars)} bars, ${length(shown)}` : "";}
 }
 
 // A workshop tune exports as a library entry once it is kept.
@@ -373,53 +366,13 @@ function importVerdicts(): void
     ui.verdictsStatus.textContent = parts.join(" ");
 }
 
-// Levels a workshop tune with one offline render, one render at a time; null when `wanted` says
-// it is no longer needed before its turn comes.
-async function levelled(score: Score, wanted: () => boolean): Promise<Score | null>
-{
-    for (;;)
-    {
-        const trim = rolledTrims.get(score.id);
-        if (trim !== undefined) {return { ...score, trim };}
-        if (!wanted()) {return null;}
-        if (levelling)
-        {
-            await levelling.catch(() => undefined);
-            continue;
-        }
-        const render = rolledTrim(score)
-            .then(found => { rolledTrims.set(score.id, found); })
-            .finally(() => { levelling = null; });
-        levelling = render;
-        await render;
-    }
-}
-
-/** Plays a workshop tune once its render has levelled it; the tune playing before goes on until then. */
-async function playRolled(score: Score): Promise<void>
-{
-    pendingPlay = score.id;
-    update();
-    try
-    {
-        const ready = await levelled(score, () => pendingPlay === score.id);
-        if (ready && pendingPlay === score.id) {player.play(ready);}
-    }
-    catch (error)
-    {
-        ui.workshopStatus.textContent = `This tune wouldn't render: ${String(error)}`;
-    }
-    if (pendingPlay === score.id) {pendingPlay = null;}
-    update();
-}
-
-// True while a workshop tune plays or waits to.
+// True while a workshop tune plays.
 function workshopPlaying(): boolean
 {
-    return pendingPlay !== null || (player.score !== null && !library.includes(player.score));
+    return player.score !== null && !library.includes(player.score);
 }
 
-/** Takes the recipe the workshop's controls hold: compiles it, puts its link in the URL, and plays it when a workshop tune was playing, else levels it ahead. */
+/** Takes the recipe the workshop's controls hold: compiles it, puts its link in the URL, and plays it when a workshop tune was playing. */
 function setRecipe(recipe: Recipe): void
 {
     let score: Score;
@@ -436,8 +389,7 @@ function setRecipe(recipe: Recipe): void
     ui.workshopStatus.textContent = "";
     ui.recipeLink.textContent = score.id;
     if (view === "workshop" && location.hash !== `#recipe=${score.id}`) {history.replaceState(null, "", `#recipe=${score.id}`);}
-    if (workshopPlaying()) {void playRolled(score);}
-    else {levelled(score, () => workshopScore === score).catch(() => undefined);}
+    if (workshopPlaying()) {player.play(score);}
     update();
 }
 
@@ -465,7 +417,7 @@ function recipeFromLink(link: string): void
     view = "workshop";
     workshop.show(recipe);
     setView("workshop");
-    if (playing && !workshopPlaying() && workshopScore) {void playRolled(workshopScore);}
+    if (playing && !workshopPlaying() && workshopScore) {player.play(workshopScore);}
 }
 
 /** Shows the library or the workshop, with its tune in the URL; the workshop rolls a tune on its first visit. */
@@ -646,15 +598,12 @@ function toggleUnratedFirst(): void
 function playOrStop(): void
 {
     const score = inHand();
-    if (pendingPlay !== null) {stop();}
-    else if (score) {toggle(score);}
+    if (score) {toggle(score);}
     else if (view === "library") {step(1, true);}
 }
 
-/** Stops the tune playing, and a workshop tune waiting for its render. */
 function stop(): void
 {
-    pendingPlay = null;
     player.stop();
     update();
 }
@@ -753,7 +702,7 @@ function frame(): void
         ui.rollHead.style.left = `${String(progress * 100)}%`;
         ui.rollBar.style.left = `${String(bar / score.bars * 100)}%`;
         ui.rollBar.style.width = `${String(100 / score.bars)}%`;
-        ui.bar.textContent = pendingPlay === null ? `Bar ${String(bar + 1)} of ${String(score.bars)}` : "Levelling the next tune…";
+        ui.bar.textContent = `Bar ${String(bar + 1)} of ${String(score.bars)}`;
     }
     requestAnimationFrame(frame);
 }
@@ -768,7 +717,7 @@ declare global
 {
     interface Window {
         /** For checks only. */
-        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; renderCheck: typeof renderCheck; levelStyleTrims: typeof levelStyleTrims; blocks: typeof blocks; compile: typeof compile; decodeRecipe: typeof decodeRecipe; encodeRecipe: typeof encodeRecipe; rollRecipe: typeof rollRecipe; rolledRecipes: typeof rolledRecipes };
+        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; renderCheck: typeof renderCheck; levelStyleTrims: typeof levelStyleTrims; level: typeof level; blocks: typeof blocks; compile: typeof compile; decodeRecipe: typeof decodeRecipe; encodeRecipe: typeof encodeRecipe; rollRecipe: typeof rollRecipe };
     }
 }
-window.larksong = { library, measure, player, inspect, levelTrim, targetRms, renderCheck, levelStyleTrims, blocks, compile, decodeRecipe, encodeRecipe, rollRecipe, rolledRecipes };
+window.larksong = { library, measure, player, inspect, levelTrim, targetRms, renderCheck, levelStyleTrims, level, blocks, compile, decodeRecipe, encodeRecipe, rollRecipe };
