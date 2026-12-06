@@ -9,7 +9,10 @@ const drone = { Dm: "[d2 a2]:12", C: "[c2 g2]:12", Am: "[a2 e3]:12", G: "[g2 d3]
 export const overTheLogBridge: WrittenScore = {
     id: "over-the-log-bridge",
     name: "Over the Log Bridge",
-    style: "medieval folk · D dorian · 6/8",
+    style: "medieval folk",
+    key: "D dorian",
+    tempo: 72,
+    meter: "6/8",
     blurb: "A lilting jig feel: plucked lute, a wooden flute carrying the tune, a drone underneath, frame drum and tambourine. Leans into the castle, the aqueduct ruins and the walled town.",
     bars: 16,
     stepsPerBar: 12,

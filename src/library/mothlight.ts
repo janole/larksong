@@ -11,7 +11,10 @@ const comb: readonly Overtone[] = [[1, 1, 0.38], [2, 0.3, 0.16], [5.43, 0.16, 0.
 export const mothlight: WrittenScore = {
     id: "mothlight",
     name: "Mothlight",
-    style: "music-box waltz · E minor · 3/4",
+    style: "music-box waltz",
+    key: "E minor",
+    tempo: 84,
+    meter: "3/4",
     blurb: "Quiet and a little wistful: a music box over a soft pad, no drums. Made for dusk and catching moths rather than for running; the calmest candidate.",
     bars: 16,
     stepsPerBar: 12,
