@@ -8,7 +8,7 @@
   "type": "module",
   "packageManager": "pnpm@10.33.4",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "vite",
@@ -17,11 +17,12 @@
     "typecheck": "tsc -p .",
     "lint": "eslint . --cache --cache-strategy content",
     "lint:fix": "eslint . --cache --cache-strategy content --fix",
-    "test": "node tools/check-tunes.mjs",
+    "test": "node tools/check-data.mjs",
+    "test:render": "vite build && node tools/check-renders.mjs",
     "level": "vite build && node tools/level-tunes.mjs",
     "ok": "pnpm run build && pnpm run typecheck && pnpm run lint:fix && pnpm run test",
     "qa": "pnpm run build && pnpm run typecheck && pnpm run lint && pnpm run test",
-    "qa:ci": "pnpm run build && pnpm run typecheck && pnpm run lint"
+    "qa:ci": "pnpm run qa"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

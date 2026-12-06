@@ -11,7 +11,7 @@ export type Voice = (context: BaseAudioContext, out: AudioNode, time: number, no
 /** The lowest and highest MIDI note an instrument kind plays well, both included. */
 export type NoteRange = readonly [low: number, high: number];
 
-/** Each instrument kind's range; null for the unpitched kinds, which ignore the note. The tune check holds every note to it. */
+/** Each instrument kind's range; null for the unpitched kinds, which ignore the note. The data check holds every note to it. */
 export const ranges: Readonly<Record<Instrument["kind"], NoteRange | null>> = {
     pulse: [45, 96], // a2 to c7
     triangle: [28, 72], // e1 to c5

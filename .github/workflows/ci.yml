@@ -31,7 +31,7 @@ jobs:
 
       # No esbuild rebuild step: Vite 8 bundles with Rolldown, so the tree has no esbuild.
 
-      # Build, type check and lint only. The tune check renders in a local Chromium and runs in
-      # `pnpm run ok` and `qa`.
+      # Build, type check, lint and the data check, which runs in Node. The render check is run
+      # by hand.
       - name: Run QA
         run: pnpm run qa:ci

@@ -8,14 +8,16 @@ Before finishing any code, package metadata or behavior-affecting change, run:
 pnpm run ok  # => build + typecheck + lint:fix + test
 ```
 
-`pnpm run qa` is the same without `--fix`. `test` is the tune check
-(`tools/check-tunes.mjs`): Playwright opens the built `dist/index.html`
-offline and renders every library tune (in range, not silent in any bar, RMS
-0.05 to 0.08, peak at most 0.5, trim not stale, the same samples twice), every
-style's reference recipe, and every pairing of style and progression in three
-keys. It
-runs locally only: CI runs `pnpm run qa:ci`, just the build, type check and
-lint. When a tune is added or changed, run `pnpm run level` and commit
+`pnpm run qa` is the same without `--fix`, and CI runs it too. `test` is the
+data check (`tools/check-data.mjs`), in Node with no browser and no audio, in
+about half a minute: every library tune, reference recipe and pairing of style
+and progression compiles in range, links round-trip, references reproduce
+their library tunes, trim files match, and the melody generator's rules hold
+over 1,000 seeds per style and progression. Levels need a render, which is
+heavy: the render check (`pnpm run test:render`, or `await
+larksong.renderCheck()` in the console of the built page) is run by hand, by
+the operator or when a change touches sound, instruments, mix or trims; do
+not run it as part of every change, and run one at a time. When a tune is added or changed, run `pnpm run level` and commit
 `src/library/trims.json`; never set a trim by hand.
 
 For documentation-only changes, do not run the full gate by default.
