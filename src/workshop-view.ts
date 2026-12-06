@@ -5,6 +5,7 @@
 import { tonicName } from "./harmony.ts";
 import { densities } from "./melody.ts";
 import type { Blocks, Melody, Recipe } from "./recipe.ts";
+import { currentGenerator } from "./recipe.ts";
 import type { Part } from "./workshop.ts";
 import { fittingMelodies, parts, rollMelody, rollRecipe } from "./workshop.ts";
 
@@ -123,7 +124,8 @@ export class WorkshopControls
         this.show(rollRecipe(change(this.recipe), new Set(), this.blocks, Math.random));
     }
 
-    // The melody the melody controls name: a written one, or a seed (kept when it reads as one, else rolled) and density.
+    // The melody the melody controls name: a written one, or a seed (kept when it reads as one, else
+    // rolled) and density, by the generator the tune already had, so editing an old link keeps its notes' rules.
     private chosenMelody(): Melody
     {
         const choice = this.ui.melody.value;
@@ -131,7 +133,8 @@ export class WorkshopControls
         const seed = Number.parseInt(this.ui.seed.value.trim().toLowerCase(), 36);
         const density = densities.find(entry => entry === this.ui.density.value) ?? "medium";
         const valid = /^[0-9a-z]{1,7}$/i.test(this.ui.seed.value.trim()) && seed <= maxSeed;
-        return valid ? { seed, density } : { ...rollMelody(Math.random), density };
+        const generator = this.recipe && "seed" in this.recipe.melody ? this.recipe.melody.generator : currentGenerator;
+        return valid ? { seed, density, generator } : { ...rollMelody(Math.random), density };
     }
 
     private render(): void

@@ -8,29 +8,30 @@
 
 import { blocks, references } from "./blocks/index.ts";
 import { differences, guideMelody, keyVariants, outOfRange, pairings } from "./check.ts";
-import { meters } from "./harmony.ts";
+import type { Chord, Meter, Mode } from "./harmony.ts";
+import { meters, modes } from "./harmony.ts";
 import { library } from "./library/index.ts";
 import libraryTrims from "./library/trims.json" with { type: "json" };
-import type { MelodyNote } from "./melody.ts";
-import { chordAt, chordTones, densities, generateMelody, strongSteps } from "./melody.ts";
+import type { ComposedMelody, MelodyNote } from "./melody.ts";
+import { chordAt, chordTones, composeMelody, densities, forms, generateMelody, parseCell, strongSteps } from "./melody.ts";
 import { sequence } from "./random.ts";
 import type { Rating } from "./ratings.ts";
 import { formatRatings, parseRatings } from "./ratings.ts";
 import type { Recipe } from "./recipe.ts";
-import { compile, decodeRecipe, encodeRecipe, progressionBars } from "./recipe.ts";
+import { compile, currentGenerator, decodeRecipe, encodeRecipe, generators, progressionBars } from "./recipe.ts";
 import type { Part } from "./workshop.ts";
 import { fittingMelodies, parts, rollRecipe } from "./workshop.ts";
 
-/** What the generator's rules come to over many melodies: the worst value of each, and the melodies that broke one. */
+/** What the generator's rules come to over many melodies: the extremes, a variety report per style, and the melodies that broke a rule. */
 export interface MelodyReport {
     melodies: number;
     progressions: number;
-    /** The smallest share of moves that are steps (one or two semitones; a repeated note is no move) in any melody. */
+    /** The smallest share of moves that are steps (one or two semitones; a repeated note is no move) in any melody: reported, not required. */
     fewestSteps: number;
     widestMove: number;
     widestSpan: number;
-    /** The fewest bars among bars 2 to 8 with bar 1's rhythm. */
-    fewestReturns: number;
+    /** Per style: how many different first bars, how many different bar rhythms a tune has on average, and how often each form and development comes up. */
+    variety: string[];
     problems: string[];
 }
 
@@ -46,72 +47,190 @@ function noteStarts(bar: readonly MelodyNote[]): number[]
     });
 }
 
-/** Generates a melody for every style (its meter and lead range) and progression with each of `seeds` seeds, in a key that moves with the seed and the densities in turn, twice each, and measures the rules on what comes out. */
+// The pitch classes (above the tonic) a chord forbids: for each of its tones outside the mode, the
+// mode's own note of that degree (B♭ under a G major V in C minor), which would grind against it,
+// and the mode's note an augmented second below it (A♭ there), which melodic minor raises.
+function clashes(chord: Chord, mode: Mode): number[]
+{
+    const scale = modes[mode];
+    const degree = scale.indexOf(chord.root % 12);
+    return degree < 0 ? [] : chordTones(chord).flatMap((tone, k) =>
+    {
+        const natural = scale[(degree + 2 * k) % 7] ?? tone;
+        const below = (tone + 9) % 12;
+        return natural === tone ? [] : [natural, ...scale.includes(below) ? [below] : []];
+    });
+}
+
+// Where a melody breaks the harmony: a strong beat that isn't a tone of its chord, or a note that clashes with the chord at its onset.
+function harmonyProblems(melody: readonly (readonly MelodyNote[])[], bars: readonly (readonly Chord[])[], meter: Meter, mode: Mode, tonic: number): string[]
+{
+    const stepsPerBar = meters[meter].bar;
+    const degree = (note: number): number => ((note - tonic) % 12 + 12) % 12;
+    const found: string[] = [];
+    melody.forEach((bar, b) =>
+    {
+        const chords = bars[b] ?? [];
+        const starts = noteStarts(bar);
+        for (const step of strongSteps(meter, chords.length))
+        {
+            const note = bar[starts.filter(start => start <= step).length - 1]?.note;
+            const chord = chordAt(chords, step, stepsPerBar);
+            if (note !== null && note !== undefined && chord && !chordTones(chord).includes(degree(note))) {found.push(`bar ${String(b + 1)} step ${String(step)} is not a chord tone`);}
+        }
+        bar.forEach((entry, i) =>
+        {
+            const chord = chordAt(chords, starts[i] ?? 0, stepsPerBar);
+            if (entry.note !== null && chord && clashes(chord, mode).includes(degree(entry.note))) {found.push(`bar ${String(b + 1)} step ${String(starts[i] ?? 0)} clashes with the chord`);}
+        });
+    });
+    return found;
+}
+
+// How a melody moves: the share of steps among the moves that change pitch (a repeated note is no
+// move), its widest move and span, and the moves that break a rule: a leap over an octave, a span
+// over a twelfth, a leap of a fourth or more that doesn't turn back by step.
+function motionOf(melody: readonly (readonly MelodyNote[])[]): { steps: number; widestMove: number; span: number; problems: string[] }
+{
+    const notes = melody.flat().flatMap(entry => entry.note === null ? [] : [entry.note]);
+    const moves = notes.slice(1).map((note, i) => note - (notes[i] ?? note));
+    const changes = moves.filter(move => move !== 0);
+    const steps = changes.filter(move => Math.abs(move) <= 2).length / Math.max(1, changes.length);
+    const widestMove = Math.max(...moves.map(Math.abs));
+    const span = Math.max(...notes) - Math.min(...notes);
+    const problems: string[] = [];
+    if (widestMove > 12) {problems.push(`a leap of ${String(widestMove)} semitones`);}
+    if (span > 19) {problems.push(`spans ${String(span)} semitones`);}
+    const unanswered = moves.findIndex((move, i) =>
+    {
+        const next = moves[i + 1];
+        return Math.abs(move) >= 5 && next !== undefined && !(Math.abs(next) <= 2 && next !== 0 && Math.sign(next) === -Math.sign(move));
+    });
+    if (unanswered >= 0) {problems.push(`the leap into note ${String(unanswered + 2)} doesn't turn back by step`);}
+    return { steps, widestMove, span, problems };
+}
+
+const percent = (count: number, total: number): string => `${(count / Math.max(1, total) * 100).toFixed(0)} %`;
+
+// Counts as "name 25 %", in a fixed order.
+function shares(counts: ReadonlyMap<string, number>, names: readonly string[]): string
+{
+    const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+    return names.map(name => `${name} ${percent(counts.get(name) ?? 0, total)}`).join(", ");
+}
+
+/** Generates a melody with the current generator for every style (its meter, lead range and rhythm cells) and progression with each of `seeds` seeds, in a key that moves with the seed and the densities in turn, twice each, holds each to the rules that guard against mistakes (strong beats on chord tones, no clash with the chord, no leap over an octave, a leap turned back by step, a span within a twelfth, the same notes twice) and reports how varied they come out. */
 export function inspectMelodies(seeds: number): MelodyReport
 {
-    const report: MelodyReport = { melodies: 0, progressions: blocks.progressions.length, fewestSteps: 1, widestMove: 0, widestSpan: 0, fewestReturns: Infinity, problems: [] };
+    const report: MelodyReport = { melodies: 0, progressions: blocks.progressions.length, fewestSteps: 1, widestMove: 0, widestSpan: 0, variety: [], problems: [] };
     const problem = (message: string): void =>
     {
         if (report.problems.length < 20) {report.problems.push(message);}
     };
+    const rhythm = (bar: readonly MelodyNote[] | undefined): string => (bar ?? []).map(entry => entry.note === null ? -entry.length : entry.length).join(" ");
     for (const style of blocks.styles)
     {
-        const stepsPerBar = meters[style.meter].bar;
+        const openings = new Set<string>();
+        const formCounts = new Map<string, number>();
+        const developmentCounts = new Map<string, number>();
+        let barRhythms = 0;
+        let tunes = 0;
         for (const progression of blocks.progressions)
         {
             const bars = progressionBars(progression);
             for (let seed = 1; seed <= seeds; seed++)
             {
                 const density = densities[seed % densities.length] ?? "medium";
-                const request = { bars, tonic: seed % 12, mode: progression.mode, meter: style.meter, range: style.lead.range, density, seed };
+                const request = { bars, tonic: seed % 12, mode: progression.mode, meter: style.meter, range: style.lead.range, density, cells: style.cells, seed };
                 const where = `${style.id} over ${progression.id}, ${density} seed ${String(seed)}`;
-                let melody: MelodyNote[][];
+                let composed: ComposedMelody;
                 try
                 {
-                    melody = generateMelody(request);
+                    composed = composeMelody(request);
                 }
                 catch (error)
                 {
                     problem(`${where}: ${String(error)}`);
                     continue;
                 }
+                const melody = composed.bars;
                 report.melodies++;
                 if (JSON.stringify(generateMelody(request)) !== JSON.stringify(melody)) {problem(`${where}: two runs differ`);}
-                melody.forEach((bar, b) =>
-                {
-                    const chords = bars[b] ?? [];
-                    const starts = noteStarts(bar);
-                    for (const step of strongSteps(style.meter, chords.length))
-                    {
-                        const index = starts.filter(start => start <= step).length - 1;
-                        const note = bar[index]?.note;
-                        const chord = chordAt(chords, step, stepsPerBar);
-                        if (note !== null && note !== undefined && chord && !chordTones(chord).includes(((note - request.tonic) % 12 + 12) % 12)) {problem(`${where}: bar ${String(b + 1)} step ${String(step)} is not a chord tone`);}
-                    }
-                });
-                const notes = melody.flat().flatMap(entry => entry.note === null ? [] : [entry.note]);
-                const moves = notes.slice(1).map((note, i) => Math.abs(note - (notes[i] ?? note)));
-                // A repeated note is no move: the share of steps is among the moves that change pitch.
-                const changes = moves.filter(move => move > 0);
-                const steps = changes.filter(move => move <= 2).length / Math.max(1, changes.length);
-                const rhythm = (bar: readonly MelodyNote[] | undefined): string => JSON.stringify(bar?.map(entry => entry.note === null ? -entry.length : entry.length));
-                const returns = melody.slice(1, 8).filter(bar => rhythm(bar) === rhythm(melody[0])).length;
-                const span = Math.max(...notes) - Math.min(...notes);
-                report.fewestSteps = Math.min(report.fewestSteps, steps);
-                report.widestMove = Math.max(report.widestMove, ...moves);
-                report.widestSpan = Math.max(report.widestSpan, span);
-                report.fewestReturns = Math.min(report.fewestReturns, returns);
-                if (steps < 0.6) {problem(`${where}: only ${(steps * 100).toFixed(0)} % of moves are steps`);}
-                if (Math.max(...moves) > 12) {problem(`${where}: a leap of ${String(Math.max(...moves))} semitones`);}
-                if (span > 19) {problem(`${where}: spans ${String(span)} semitones`);}
-                if (returns < 3) {problem(`${where}: bar 1's rhythm returns ${String(returns)} times in eight bars`);}
+                for (const found of harmonyProblems(melody, bars, style.meter, progression.mode, request.tonic)) {problem(`${where}: ${found}`);}
+                const motion = motionOf(melody);
+                report.fewestSteps = Math.min(report.fewestSteps, motion.steps);
+                report.widestMove = Math.max(report.widestMove, motion.widestMove);
+                report.widestSpan = Math.max(report.widestSpan, motion.span);
+                for (const found of motion.problems) {problem(`${where}: ${found}`);}
+                openings.add(rhythm(melody[0]));
+                barRhythms += new Set(melody.map(bar => rhythm(bar))).size;
+                tunes++;
+                const form = `${String(melody.length)} bars ${composed.form}`;
+                formCounts.set(form, (formCounts.get(form) ?? 0) + 1);
+                for (const development of composed.developments) {developmentCounts.set(development, (developmentCounts.get(development) ?? 0) + 1);}
             }
         }
+        const formNames = ([16, 8] as const).map(bars => forms[bars].map(form => `${String(bars)} bars ${form.name}`));
+        const missing = formNames.flat().filter(name => !formCounts.has(name));
+        if (missing.length > 0) {problem(`${style.id}: the form ${missing.join(", ")} never comes up`);}
+        const formShares = formNames.map(names => shares(new Map(names.map(name => [name.replace(/^\d+ bars /, ""), formCounts.get(name) ?? 0])), names.map(name => name.replace(/^\d+ bars /, ""))));
+        report.variety.push(`${style.id}: ${String(openings.size)} different first bars, ${(barRhythms / Math.max(1, tunes)).toFixed(1)} bar rhythms a tune; forms over 16 bars ${formShares[0] ?? ""}, over 8 ${formShares[1] ?? ""}; developed bars ${shares(developmentCounts, ["repeat", "sequence", "inversion", "fragmentation"])}`);
     }
     return report;
 }
 
-/** Every pairing in its three keys compiled with a seeded melody in each density (one seed per recipe), its notes in range and its link decoding to the same recipe, as messages. Not rendered: a rolled tune's level is for the page that plays it. */
+// Every style's rhythm cells parse in its meter, at least eight different ones per density.
+function cellProblems(): string[]
+{
+    return blocks.styles.flatMap(style => densities.flatMap(density =>
+    {
+        const cells = style.cells[density];
+        const found: string[] = [];
+        for (const cell of cells)
+        {
+            try
+            {
+                parseCell(cell, style.meter);
+            }
+            catch (error)
+            {
+                found.push(`style ${style.id}: ${String(error)}`);
+            }
+        }
+        if (new Set(cells).size < 8) {found.push(`style ${style.id} has ${String(new Set(cells).size)} ${density} rhythm cells, wants at least 8`);}
+        return found;
+    }));
+}
+
+// Generator 1's lead, hashed, for links the first listen rated: an old version keeps compiling as it did.
+const frozenLeads: readonly (readonly [string, string])[] = [
+    ["1.schiptune.pfalling-leaves.kcm.t134.r1qw5l0t.ds", "1e4235cc"],
+    ["1.sambient.psea-breeze.kfsx.t77.rwsb5rc.ds", "5d6334f8"],
+    ["1.smusic-box-waltz.pmothlight.kcsm.t85.rvo10eq.dm", "389a6c8f"],
+    ["1.smedieval-folk.preel.kfsd.t77.r8vxb04.ds", "7f4bf8fa"],
+    ["1.schiptune.pcanon.kdM.t138.rume9eq.db", "707c37cf"],
+];
+
+// FNV-1a, as 8 hex digits.
+function hash(text: string): string
+{
+    let value = 0x81_1C_9D_C5;
+    for (const char of text) {value = Math.imul(value ^ char.charCodeAt(0), 0x01_00_01_93) >>> 0;}
+    return value.toString(16).padStart(8, "0");
+}
+
+// The rated generator-1 links whose lead no longer comes out as it was heard.
+function frozenProblems(): string[]
+{
+    return frozenLeads.flatMap(([link, expected]) =>
+    {
+        const lead = compile(decodeRecipe(link), blocks).tracks[0];
+        const found = lead && "line" in lead ? hash(lead.line) : "none";
+        return found === expected ? [] : [`${link}: generator 1 no longer plays the melody the first listen rated (lead ${found}, was ${expected})`];
+    });
+}
+
+/** Every pairing in its three keys compiled with a seeded melody in each density by every generator (one seed per recipe), its notes in range and its link decoding to the same recipe, as messages. Not rendered: a rolled tune's level is for the page that plays it. */
 export function inspectSeededPairings(): { recipes: number; problems: string[] }
 {
     const problems: string[] = [];
@@ -123,18 +242,21 @@ export function inspectSeededPairings(): { recipes: number; problems: string[] }
         if (!progression || tempo === undefined) {continue;}
         for (const [d, density] of densities.entries())
         {
-            const recipe: Recipe = { style: pairing.style, progression: pairing.progression, key: { tonic: pairing.tonic, mode: progression.mode }, tempo, melody: { seed: index * densities.length + d + 1, density } };
-            const link = encodeRecipe(recipe);
-            recipes++;
-            try
+            for (const generator of generators)
             {
-                const score = compile(recipe, blocks);
-                problems.push(...outOfRange(score).map(problem => `${link}: ${problem}`));
-                if (JSON.stringify(decodeRecipe(link)) !== JSON.stringify(recipe)) {problems.push(`${link}: its link does not decode to the same recipe`);}
-            }
-            catch (error)
-            {
-                problems.push(`${link} does not compile: ${String(error)}`);
+                const recipe: Recipe = { style: pairing.style, progression: pairing.progression, key: { tonic: pairing.tonic, mode: progression.mode }, tempo, melody: { seed: index * densities.length + d + 1, density, generator } };
+                const link = encodeRecipe(recipe);
+                recipes++;
+                try
+                {
+                    const score = compile(recipe, blocks);
+                    problems.push(...outOfRange(score).map(problem => `${link}: ${problem}`));
+                    if (JSON.stringify(decodeRecipe(link)) !== JSON.stringify(recipe)) {problems.push(`${link}: its link does not decode to the same recipe`);}
+                }
+                catch (error)
+                {
+                    problems.push(`${link} does not compile: ${String(error)}`);
+                }
             }
         }
     }
@@ -231,7 +353,7 @@ function ratingProblems(): string[]
 export function checkData(seeds: number): { lines: string[]; failures: string[] }
 {
     const trims = trimProblems();
-    const failures: string[] = [...trims.failures, ...ratingProblems()];
+    const failures: string[] = [...trims.failures, ...ratingProblems(), ...frozenProblems(), ...cellProblems()];
     failures.push(...blocks.styles.filter(style => !references.some(reference => reference.recipe.style === style.id)).map(style => `style ${style.id} has no reference recipe`));
     for (const score of library) {failures.push(...outOfRange(score).map(problem => `${score.id}: ${problem}`));}
     for (const { recipe, reproduces, differs } of references)
@@ -268,7 +390,10 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         `${String(library.length)} library tunes and ${String(references.length * 3)} reference recipes compile, in range`,
         `${String(all.length)} pairings with a stand-in melody and ${String(seeded.recipes)} with a generated one compile, in range`,
         `${String(rolls)} workshop rolls keep their locks and compile, in range`,
-        `${String(melodies.melodies)} generated melodies: steps at least ${(melodies.fewestSteps * 100).toFixed(0)} % of moves, widest move ${String(melodies.widestMove)} semitones, widest span ${String(melodies.widestSpan)}, bar 1's rhythm back at least ${String(melodies.fewestReturns)} times in eight bars`,
+        `${String(frozenLeads.length)} rated generator-1 links play as they did; every style has at least 8 rhythm cells per density`,
+        `${String(melodies.melodies)} melodies by generator ${String(currentGenerator)}: every strong beat a chord tone, no clash with a chord, every leap turned back by step; widest move ${String(melodies.widestMove)} semitones, widest span ${String(melodies.widestSpan)}, fewest steps ${(melodies.fewestSteps * 100).toFixed(0)} % of moves`,
+        "Variety (reported, not required):",
+        ...melodies.variety.map(line => `  ${line}`),
     ];
     return { lines, failures };
 }
