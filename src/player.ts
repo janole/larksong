@@ -180,12 +180,20 @@ export class Player
         if (this.context && this.master) {this.master.gain.setTargetAtTime(value, this.context.currentTime, 0.02);}
     }
 
-    /** The bar now sounding, counting from 0, or null when stopped. */
-    bar(): number | null
+    /** How far into the loop the tune now sounds, from 0 to just under 1, or null when stopped. */
+    progress(): number | null
     {
         if (!this.playing || !this.context) {return null;}
         const { score, start } = this.playing;
         const since = Math.max(0, this.context.currentTime - start);
-        return Math.floor(since / (score.stepsPerBar * score.stepSeconds)) % score.bars;
+        const loop = score.bars * score.stepsPerBar * score.stepSeconds;
+        return (since % loop) / loop;
+    }
+
+    /** The bar now sounding, counting from 0, or null when stopped. */
+    bar(): number | null
+    {
+        const progress = this.progress();
+        return progress === null || !this.playing ? null : Math.floor(progress * this.playing.score.bars);
     }
 }

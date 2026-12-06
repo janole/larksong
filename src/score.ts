@@ -147,8 +147,14 @@ export interface Score {
     /** A stable, URL-safe id. */
     id: string;
     name: string;
-    /** Style, key and tempo in a few words, e.g. "chiptune · A minor · 126 BPM". */
+    /** The style in a few words, e.g. "chiptune"; the library page groups by it. */
     style: string;
+    /** Tonic and mode, e.g. "A minor" or "D dorian". */
+    key: string;
+    /** Beats per minute, a beat being the meter's felt beat (a dotted quarter in 6/8). */
+    tempo: number;
+    /** Time signature, e.g. "4/4", "3/4" or "6/8". */
+    meter: string;
     blurb: string;
     bars: number;
     stepsPerBar: number;

@@ -13,7 +13,10 @@ const rest = Array.from({ length: 7 }, () => "_:16");
 export const walledTown: WrittenScore = {
     id: "walled-town",
     name: "Walled Town",
-    style: "16-bit town theme · F major · 108 BPM",
+    style: "16-bit town",
+    key: "F major",
+    tempo: 108,
+    meter: "4/4",
     blurb: "Sunny and bouncy, like a console RPG's village: an ocarina tune over pizzicato strings and a plucked bass, with a tambourine and the odd harp run. The friendliest candidate.",
     bars: 16,
     stepsPerBar: 16,

@@ -9,7 +9,10 @@ const bass = { G: "g2:6 g2:2 d3:4 g2:4", Em: "e2:6 e2:2 b2:4 e2:4", C: "c3:6 c3:
 export const eveningWalk: WrittenScore = {
     id: "evening-walk",
     name: "Evening Walk",
-    style: "cosy guitar and chip lead · G major · 100 BPM",
+    style: "cosy guitar",
+    key: "G major",
+    tempo: 100,
+    meter: "4/4",
     blurb: "Warm and easy-going, in the vein of farming and cosy games: finger-picked guitar, a round bass, a soft square-wave lead and light brushes. Keeps a little of the current groove, without the jazz.",
     bars: 16,
     stepsPerBar: 16,

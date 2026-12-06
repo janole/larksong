@@ -3,19 +3,69 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Larksong · tunes synthesized in the browser</title>
-    <meta name="description" content="Tunes written and generated in code and synthesized in the browser, with no audio files.">
+    <title>Larksong</title>
+    <meta name="description" content="A library of tunes written in code and synthesized in the browser, with no audio files.">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main>
-        <h1>Larksong</h1>
-        <div class="bar">
-            <label for="volume">Volume</label>
-            <input id="volume" type="range" min="0" max="1.5" step="0.01" value="1">
-            <span id="now">stopped</span>
+    <header class="stage">
+        <div class="stage-inner">
+            <div class="masthead">
+                <h1>Larksong</h1>
+                <p class="tagline">Tunes written in code, played by a synth in this page.</p>
+            </div>
+            <section class="now" aria-live="polite">
+                <button id="play" class="play" type="button" aria-label="Play">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M7 4.5v15l13-7.5z"/><rect class="icon-stop" x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+                </button>
+                <div class="now-text">
+                    <h2 id="now-name">Pick a tune</h2>
+                    <p id="now-facts" class="facts">Click a row below, or move with the arrow keys and press Enter.</p>
+                </div>
+                <div class="now-side">
+                    <p id="now-bar" class="bar-count"></p>
+                    <label class="volume">
+                        <span>Volume</span>
+                        <input id="volume" type="range" min="0" max="1.5" step="0.01" value="1">
+                    </label>
+                </div>
+            </section>
+            <div class="roll" id="roll" hidden>
+                <canvas id="roll-canvas"></canvas>
+                <div id="roll-bar" class="roll-bar"></div>
+                <div id="roll-head" class="roll-head"></div>
+            </div>
         </div>
-        <ol id="tunes"></ol>
+    </header>
+    <main>
+        <div class="tools">
+            <div id="styles" class="styles" role="group" aria-label="Show style"></div>
+            <input id="search" class="search" type="search" placeholder="Find a tune" aria-label="Find a tune by name, style or key">
+        </div>
+        <table class="tunes">
+            <thead>
+                <tr>
+                    <th scope="col" class="col-play"><span class="sr-only">Play</span></th>
+                    <th scope="col">Tune</th>
+                    <th scope="col" class="col-roll"><span class="sr-only">Notes</span></th>
+                    <th scope="col" class="col-key">Key</th>
+                    <th scope="col" class="col-num">Tempo</th>
+                    <th scope="col" class="col-meter">Meter</th>
+                    <th scope="col" class="col-num">Length</th>
+                </tr>
+            </thead>
+            <tbody id="tunes"></tbody>
+        </table>
+        <p id="empty" class="empty" hidden>No tune matches. Clear the search or pick another style.</p>
+        <footer class="keys">
+            <span><kbd>↑</kbd> <kbd>↓</kbd> choose</span>
+            <span><kbd>Enter</kbd> play</span>
+            <span><kbd>Space</kbd> play or stop</span>
+            <span><kbd>N</kbd> <kbd>P</kbd> next or previous tune</span>
+            <span><kbd>0</kbd>–<kbd>9</kbd> style</span>
+            <span><kbd>/</kbd> find</span>
+            <span><kbd>−</kbd> <kbd>+</kbd> volume</span>
+        </footer>
     </main>
     <script type="module" src="src/main.ts"></script>
 </body>

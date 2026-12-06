@@ -10,7 +10,10 @@ const bass = { "Bm": "b2:16", "G": "g2:16", "D": "d2:16", "A": "a2:16", "Em": "e
 export const theAqueduct: WrittenScore = {
     id: "the-aqueduct",
     name: "The Aqueduct",
-    style: "ambient · B minor · 76 BPM",
+    style: "ambient",
+    key: "B minor",
+    tempo: 76,
+    meter: "4/4",
     blurb: "Slow and spacious: a harp with an echo, a deep pad and a few bell notes, no drums at all. Mysterious and old, more atmosphere than tune; it stays out of the way.",
     bars: 16,
     stepsPerBar: 16,

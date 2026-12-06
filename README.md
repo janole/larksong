@@ -6,7 +6,7 @@ The project starts from six tunes written for [Mosslight](https://github.com/jan
 
 ## Where it is going
 
-The app plays the six tunes from TypeScript modules on a bare page; the rest is to come. The plan, in steps:
+The app plays the six tunes from TypeScript modules on a library page; the rest is to come. The plan, in steps:
 
 1. **A library.** The lab's synth and sequencer as TypeScript modules, and the tunes as data, with a page to browse and play them. More hand-written tunes follow.
 2. **Blocks.** A tune put together from parts: a style (instruments and rhythm patterns), a chord progression, a tempo and a key.
@@ -26,7 +26,7 @@ The sources are strict TypeScript modules under `src/`, built with [Vite](https:
 
 The three layers stay apart: instruments (how a note sounds), tunes (which notes, as data) and the scheduler (when they sound, on the audio clock).
 
-- `src/score.ts`: the `Score` type. A score is plain data: name, bars, steps per bar, step time, swing, room, echo, trim and tracks. A track names its instrument by kind with its settings (`{ kind: "pluck", level: 0.26, bright: 0.55, ring: 1.3 }`), and holds its notes as a line in the notation (or drum bars), its pan, its room and echo sends and its gate.
+- `src/score.ts`: the `Score` type. A score is plain data: name, style, key, tempo, meter, bars, steps per bar, step time, swing, room, echo, trim and tracks. A track names its instrument by kind with its settings (`{ kind: "pluck", level: 0.26, bright: 0.55, ring: 1.3 }`), and holds its notes as a line in the notation (or drum bars), its pan, its room and echo sends and its gate.
 - `src/notation.ts`: note names to MIDI and the bar parser. A bar is `<note>:<steps>`, `[<note> <note>]:<steps>` for a chord and `_:<steps>` for a rest; a drum bar is one character per step, a digit for a hit and `.` for none. A bar that doesn't add up to the score's steps per bar throws.
 - `src/voices.ts`: the nine instruments (pulse, triangle, flute, struck metal, plucked string, pad, round bass, thump, noise hit), one function per kind from its settings to a voice that plays one note, and each pitched kind's note range (`ranges`).
 - `src/player.ts`: plays a score on an `AudioContext` through its room, its echo and the master limiter, with a look-ahead scheduler 1.5 s ahead so a background tab keeps playing. Stopping fades the notes and lets the room and echo ring out.
@@ -35,8 +35,19 @@ The three layers stay apart: instruments (how a note sounds), tunes (which notes
 - `src/random.ts`: the seeded stream behind every bit of noise, so a score renders the same every time.
 - `src/library/`: the tunes as scores, one file each, listed in `index.ts`. `bars.ts` holds the helpers that spell accompaniments out from chord names. `trims.json` holds each tune's trim, written by `pnpm run level`.
 - `tools/`: the Node scripts that drive the built page in Playwright: `check-tunes.mjs` (the tune check), `level-tunes.mjs` (`pnpm run level`) and `page.mjs`, which opens the page offline.
-- `src/main.ts`, `index.html`, `style.css`: the page, for now a bare list that plays the library's tunes one at a time.
+- `src/main.ts`, `index.html`, `style.css`: the library page (see below).
+- `src/roll.ts`: draws a tune's notes as a roll on a canvas, for the page's rows and its panel.
 - `docs/music-lab/`: the audition page with the first six tunes, kept as the reference for how they sound.
+
+## The library page
+
+Open `dist/index.html` (after `pnpm run build`) with a double-click. Every tune is a row with its key, tempo, meter, the length of one pass and a small roll of its notes, grouped under its style. The buttons above the list show one style; the box beside them finds tunes by name, style or key.
+
+One click on a row plays it, a second stops it, and a click on another row switches: only one tune plays at a time. The panel at the top keeps the tune in view with its roll, the bar now sounding and the volume, which the page remembers where the browser allows. The tune is in the URL as `#tune=<id>`, so a link opens the page on that tune; browsers only start sound after a click or a key, so it waits for Play (or Space).
+
+Keys: `↑` `↓` (or `j` `k`) choose a tune, `Enter` plays it, `Space` plays or stops, `n` `p` play the next or previous tune, `0` to `9` pick a style (0 for all), `/` finds, `Escape` stops (or clears the search), `-` and `+` set the volume.
+
+A score's `style`, `key`, `tempo` and `meter` are what the page shows and groups by.
 
 ## Checking and levelling tunes
 
