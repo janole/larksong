@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Larksong · music lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+    :root { --bg: #17131f; --panel: #221c2e; --line: #382f4a; --text: #e9e2d6; --dim: #9d93ab; --amber: #f2a65a; --moss: #8fb573; --cloak: #d4544a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+    header { padding: 20px 28px 8px; }
+    h1 { margin: 0; font: 600 20px/1.2 ui-monospace, Menlo, monospace; letter-spacing: 0.04em; }
+    h1 span { color: var(--moss); }
+    header p { margin: 6px 0 0; color: var(--dim); max-width: 70ch; }
+    main { max-width: 760px; padding: 16px 28px 40px; }
+    .bar { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; color: var(--dim); font-size: 13px; }
+    .bar input { accent-color: var(--amber); width: 140px; }
+    #now { margin-left: auto; font: 13px ui-monospace, Menlo, monospace; color: var(--amber); }
+    .tune { display: grid; grid-template-columns: 52px 1fr; gap: 14px; padding: 14px; margin-bottom: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+    .tune.on { border-color: var(--amber); }
+    .tune button { width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--line); color: var(--text); font-size: 20px; cursor: pointer; }
+    .tune button:hover { background: #4a3f61; }
+    .tune.on button { background: var(--amber); color: #201505; }
+    .tune h2 { margin: 0; font-size: 16px; }
+    .tune h2 small { font: 12px ui-monospace, Menlo, monospace; color: var(--moss); margin-left: 8px; font-weight: 400; }
+    .tune p { margin: 4px 0 0; color: var(--dim); font-size: 13.5px; }
+    #errors { color: var(--cloak); white-space: pre-wrap; font: 12px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<header>
+    <h1><span>Larksong</span> · music lab</h1>
+    <p>Six tunes written as candidates for Mosslight's soundtrack, all synthesized in the page. Start one; switch at any time to compare.</p>
+</header>
+<main>
+    <section>
+        <div class="bar">
+            <label for="volume">Volume</label>
+            <input id="volume" type="range" min="0" max="1.5" step="0.01" value="1">
+            <span id="now">stopped</span>
+        </div>
+        <div id="tunes"></div>
+        <div id="errors"></div>
+    </section>
+</main>
+<script>
+"use strict";
+
+// ---------- helpers ----------
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+const SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+function midi(name)
+{
+    const m = /^([a-g])([#b]?)(\d)$/.exec(name);
+    if (!m) {throw new Error(`bad note "${name}"`);}
+    return 12 * (Number(m[3]) + 1) + SEMI[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0);
+}
+function rng(seed)
+{
+    return () =>
+    {
+        seed = seed + 0x6D2B79F5 | 0;
+        let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+}
+const buffers = new Map();
+function cached(key, make)
+{
+    let value = buffers.get(key);
+    if (!value) {value = make(); buffers.set(key, value);}
+    return value;
+}
+function noiseBuf(sr)
+{
+    return cached(`noise${sr}`, () =>
+    {
+        const buffer = new AudioBuffer({ length: sr * 2, numberOfChannels: 1, sampleRate: sr });
+        const data = buffer.getChannelData(0);
+        const r = rng(7);
+        for (let i = 0; i < data.length; i++) {data[i] = r() * 2 - 1;}
+        return buffer;
+    });
+}
+// Decaying stereo noise, low-passed as written: a dark room.
+function impulseBuf(sr, seconds)
+{
+    return cached(`room${sr}:${seconds}`, () =>
+    {
+        const length = Math.round(seconds * sr);
+        const buffer = new AudioBuffer({ length, numberOfChannels: 2, sampleRate: sr });
+        for (let ch = 0; ch < 2; ch++)
+        {
+            const data = buffer.getChannelData(ch);
+            const r = rng(31 + ch);
+            let smooth = 0;
+            for (let i = 0; i < length; i++)
+            {
+                const t = i / length;
+                smooth += 0.3 * (r() * 2 - 1 - smooth);
+                data[i] = smooth * Math.exp(-5 * t) * (1 - t);
+            }
+        }
+        return buffer;
+    });
+}
+// A plucked string (Karplus-Strong), rendered once per pitch.
+function stringBuf(sr, m, bright, ring)
+{
+    return cached(`ks${sr}:${m}:${bright}:${ring}`, () =>
+    {
+        const f = hz(m);
+        const period = Math.max(2, Math.round(sr / f));
+        const length = Math.round(Math.min(3.2, ring * 1.4 + 0.2) * sr);
+        const buffer = new AudioBuffer({ length, numberOfChannels: 1, sampleRate: sr });
+        const data = buffer.getChannelData(0);
+        const loss = 10 ** (-3 * (period / sr) / ring);
+        const r = rng(m * 101 + 3);
+        let smooth = 0;
+        let mean = 0;
+        for (let i = 0; i < period; i++) {smooth += bright * (r() * 2 - 1 - smooth); data[i] = smooth; mean += smooth;}
+        mean /= period;
+        for (let i = 0; i < period; i++) {data[i] -= mean;}
+        for (let i = period; i < length; i++) {data[i] = loss * 0.5 * (data[i - period] + data[i - period + 1]);}
+        let peak = 0;
+        for (let i = 0; i < length; i++) {peak = Math.max(peak, Math.abs(data[i]));}
+        const fade = Math.round(0.03 * sr);
+        for (let i = 0; i < length; i++) {data[i] = data[i] / peak * Math.min(1, (i + 1) / 24, (length - i) / fade);}
+        return { buffer, rate: f * (period - 0.5) / sr };
+    });
+}
+const waves = new WeakMap();
+function wave(c, key, harmonics)
+{
+    let map = waves.get(c);
+    if (!map) {map = new Map(); waves.set(c, map);}
+    let w = map.get(key);
+    if (!w)
+    {
+        const list = harmonics();
+        const real = new Float32Array(list.length + 1);
+        const imag = new Float32Array(list.length + 1);
+        list.forEach((a, i) => { imag[i + 1] = a; });
+        w = c.createPeriodicWave(real, imag);
+        map.set(key, w);
+    }
+    return w;
+}
+const pulseWave = (c, duty) => wave(c, `pulse${duty}`, () => Array.from({ length: 40 }, (_, i) => 2 / ((i + 1) * Math.PI) * Math.sin((i + 1) * Math.PI * duty)));
+
+// An envelope gain: up to `peak`, down to `peak * s`, away after `dur`. Returns the node and when it is silent.
+function envelope(c, dest, t, dur, peak, a, d, s, r)
+{
+    const g = new GainNode(c, { gain: 0 });
+    g.connect(dest);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + a);
+    g.gain.setTargetAtTime(peak * s, t + a, d);
+    g.gain.setTargetAtTime(0, t + Math.max(dur, a + 0.01), r);
+    return { g, end: t + Math.max(dur, a + 0.01) + r * 7 };
+}
+function tone(c, type, freq, t, end, dest, detune = 0)
+{
+    const o = c.createOscillator();
+    if (typeof type === "string") {o.type = type;}
+    else {o.setPeriodicWave(type);}
+    o.frequency.value = freq;
+    o.detune.value = detune;
+    o.connect(dest);
+    o.start(t);
+    o.stop(end);
+    return o;
+}
+function vibrato(c, o, t, end, cents, rate = 5.5, after = 0.2)
+{
+    const depth = new GainNode(c, { gain: 0 });
+    depth.gain.setValueAtTime(0, t + after);
+    depth.gain.linearRampToValueAtTime(cents, t + after + 0.2);
+    depth.connect(o.detune);
+    tone(c, "sine", rate, t, end, depth);
+}
+function noise(c, t, seconds, dest)
+{
+    const src = new AudioBufferSourceNode(c, { buffer: noiseBuf(c.sampleRate) });
+    src.connect(dest);
+    src.start(t, (t * 0.37) % 1.5, seconds);
+}
+
+// ---------- instruments: (context, out, time, midi note, seconds, velocity) ----------
+const I = {
+    // A pulse wave, as on an 8-bit console; `cut` rounds it off.
+    pulse: (duty, { level = 0.2, vib = 0, cut = 0, a = 0.004, r = 0.02, s = 0.65 } = {}) => (c, out, t, m, dur, vel) =>
+    {
+        const env = envelope(c, out, t, dur, level * vel, a, 0.09, s, r);
+        let dest = env.g;
+        if (cut) {const f = new BiquadFilterNode(c, { type: "lowpass", frequency: cut, Q: 0.6 }); f.connect(dest); dest = f;}
+        const o = tone(c, pulseWave(c, duty), hz(m), t, env.end, dest);
+        if (vib) {vibrato(c, o, t, env.end, vib);}
+    },
+    triangle: ({ level = 0.3 } = {}) => (c, out, t, m, dur, vel) =>
+    {
+        const env = envelope(c, out, t, dur, level * vel, 0.004, 0.2, 0.8, 0.02);
+        tone(c, "triangle", hz(m), t, env.end, env.g);
+    },
+    // A wind voice: a few harmonics, a soft front, breath and a late vibrato.
+    flute: ({ level = 0.2, harmonics = [1, 0.32, 0.1, 0.04], breath = 0.05, vib = 9 } = {}) => (c, out, t, m, dur, vel) =>
+    {
+        const env = envelope(c, out, t, dur, level * vel, 0.05, 0.25, 0.85, 0.06);
+        const o = tone(c, wave(c, `wind${harmonics}`, () => harmonics), hz(m), t, env.end, env.g);
+        vibrato(c, o, t, env.end, vib, 5, 0.25);
+        if (breath)
+        {
+            const puff = envelope(c, out, t, 0.05, level * vel * breath * 4, 0.02, 0.05, 0.25, 0.05);
+            const f = new BiquadFilterNode(c, { type: "bandpass", frequency: Math.min(6000, hz(m) * 2.5), Q: 1.2 });
+            f.connect(puff.g);
+            noise(c, t, Math.min(dur, 0.5) + 0.3, f);
+        }
+    },
+    // Struck metal: partials that die at different speeds. `[ratio, level, decay]`.
+    struck: (partials, { level = 0.2 } = {}) => (c, out, t, m, _dur, vel) =>
+    {
+        for (const [ratio, amount, decay] of partials)
+        {
+            const f = hz(m) * ratio;
+            if (f > 14_000) {continue;}
+            const g = new GainNode(c, { gain: 0 });
+            g.connect(out);
+            g.gain.setValueAtTime(0, t);
+            g.gain.linearRampToValueAtTime(level * vel * amount, t + 0.002);
+            g.gain.setTargetAtTime(0, t + 0.004, decay);
+            tone(c, "sine", f, t, t + decay * 8 + 0.05, g);
+        }
+    },
+    // A plucked string. `damp` stops it at the note's end (pizzicato, bass); otherwise it rings on.
+    pluck: ({ level = 0.3, bright = 0.6, ring = 1.6, damp = false } = {}) => (c, out, t, m, dur, vel) =>
+    {
+        const { buffer, rate } = stringBuf(c.sampleRate, m, bright, ring);
+        const g = new GainNode(c, { gain: level * vel });
+        g.connect(out);
+        if (damp) {g.gain.setTargetAtTime(0, t + dur, 0.05);}
+        const src = new AudioBufferSourceNode(c, { buffer, playbackRate: rate });
+        src.connect(g);
+        src.start(t);
+        if (damp) {src.stop(t + dur + 0.5);}
+    },
+    pad: ({ level = 0.06, cut = 900, a = 0.5, r = 0.4, type = "sawtooth" } = {}) => (c, out, t, m, dur, vel) =>
+    {
+        const env = envelope(c, out, t, dur, level * vel, a, 0.3, 1, r);
+        const f = new BiquadFilterNode(c, { type: "lowpass", frequency: cut, Q: 0.5 });
+        f.connect(env.g);
+        tone(c, type, hz(m), t, env.end, f, -7);
+        tone(c, type, hz(m), t, env.end, f, 7);
+    },
+    sub: ({ level = 0.25 } = {}) => (c, out, t, m, dur, vel) =>
+    {
+        const env = envelope(c, out, t, dur, level * vel, 0.012, 0.3, 0.75, 0.07);
+        tone(c, "sine", hz(m), t, env.end, env.g);
+        const soft = new GainNode(c, { gain: 0.3 });
+        soft.connect(env.g);
+        tone(c, "triangle", hz(m), t, env.end, soft);
+    },
+    // A pitched thump: kick, or a frame drum with some skin noise.
+    thump: ({ level = 0.5, from = 120, to = 48, decay = 0.07, skin = 0, type = "sine" } = {}) => (c, out, t, _m, _dur, vel) =>
+    {
+        const g = new GainNode(c, { gain: 0 });
+        g.connect(out);
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(level * vel, t + 0.003);
+        g.gain.setTargetAtTime(0, t + 0.05, decay);
+        const o = tone(c, type, from, t, t + decay * 8 + 0.1, g);
+        o.frequency.setValueAtTime(from, t);
+        o.frequency.exponentialRampToValueAtTime(to, t + 0.09);
+        if (skin) {I.hit({ level: level * skin, type: "lowpass", freq: 900, q: 0.7, decay: 0.03 })(c, out, t, 0, 0, vel);}
+    },
+    hit: ({ level = 0.2, type = "highpass", freq = 7000, q = 0.7, decay = 0.02, a = 0.001 } = {}) => (c, out, t, _m, _dur, vel) =>
+    {
+        const g = new GainNode(c, { gain: 0 });
+        g.connect(out);
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(level * vel, t + a);
+        g.gain.setTargetAtTime(0, t + a + 0.004, decay);
+        const f = new BiquadFilterNode(c, { type, frequency: freq, Q: q });
+        f.connect(g);
+        noise(c, t, a + decay * 8 + 0.05, f);
+    },
+};
+
+// ---------- score notation ----------
+// A line is bars split by "|"; a bar is tokens "<note>:<steps>", "[n n n]:<steps>" or "_:<steps>".
+const errors = [];
+function parseLine(tune, track)
+{
+    const events = [];
+    const bars = track.line.split("|");
+    for (let b = 0; b < tune.bars; b++)
+    {
+        const bar = bars[b % bars.length];
+        let at = 0;
+        for (const token of bar.match(/\[[^\]]+\](?::\d+)?|\S+/g) ?? [])
+        {
+            const m = /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(token);
+            const len = Number(m[2] ?? 1);
+            if (m[1] !== "_") {events.push({ step: b * tune.spb + at, len, notes: m[1].replace(/[[\]]/g, "").trim().split(/\s+/).map(midi) });}
+            at += len;
+        }
+        if (at !== tune.spb) {errors.push(`${tune.name} / ${track.name}: bar ${b + 1} has ${at} steps, wants ${tune.spb}`);}
+    }
+    return events;
+}
+function parseDrum(tune, track)
+{
+    const events = [];
+    const patterns = [].concat(track.drum);
+    for (let b = 0; b < tune.bars; b++)
+    {
+        const pattern = patterns[b % patterns.length];
+        if (pattern.length !== tune.spb) {errors.push(`${tune.name} / ${track.name}: drum bar ${b + 1} has ${pattern.length} steps`);}
+        [...pattern].forEach((ch, i) => { if (ch !== ".") {events.push({ step: b * tune.spb + i, len: 1, notes: [0], vel: Number(ch) / 9 });} });
+    }
+    return events;
+}
+function compile(tune)
+{
+    const events = [];
+    tune.tracks.forEach((track, ti) =>
+    {
+        for (const e of track.line ? parseLine(tune, track) : parseDrum(tune, track)) {events.push({ ...e, ti });}
+    });
+    events.sort((a, b) => a.step - b.step);
+    tune.events = events;
+    tune.loopSteps = tune.bars * tune.spb;
+}
+const seq = (names, table) => names.trim().split(/\s+/).map(n =>
+{
+    if (!(n in table)) {throw new Error(`no pattern for ${n}`);}
+    return table[n];
+}).join(" | ");
+const cyc = (notes, count, len) =>
+{
+    const list = notes.split(" ");
+    return Array.from({ length: count }, (_, i) => `${list[i % list.length]}:${len}`).join(" ");
+};
+const each = (table, fn) => Object.fromEntries(Object.entries(table).map(([k, v]) => [k, fn(v)]));
+
+// ---------- the tunes ----------
+const TUNES = [];
+
+// 1. Chiptune.
+{
+    const prog = "Am F C G Am F G E F G Em Am Dm G C E";
+    const arps = each({ Am: "a3 c4 e4 a4 e4 c4", F: "f3 a3 c4 f4 c4 a3", C: "g3 c4 e4 g4 e4 c4", G: "g3 b3 d4 g4 d4 b3", E: "g#3 b3 e4 g#4 e4 b3", Em: "g3 b3 e4 g4 e4 b3", Dm: "f3 a3 d4 f4 d4 a3" }, v => cyc(v, 16, 1));
+    const bass = each({ Am: "a2 a3", F: "f2 f3", C: "c3 c4", G: "g2 g3", E: "e2 e3", Em: "e2 e3", Dm: "d3 d4" }, v =>
+    {
+        const [lo, hi] = v.split(" ");
+        return cyc(`${lo} ${lo} ${hi} ${lo} ${lo} ${hi} ${lo} ${hi}`, 8, 2);
+    });
+    TUNES.push({
+        name: "Cloak & Lantern", style: "chiptune · A minor · 126 BPM",
+        blurb: "The classic platformer sound: two pulse waves, a triangle bass and noise drums, as on an 8-bit console. Brisk and adventurous; the most \"video game\" of the six.",
+        bars: 16, spb: 16, step: 60 / 126 / 4, room: 1.2, echo: 3, feedback: 0.3,
+        tracks: [
+            { name: "lead", inst: I.pulse(0.25, { level: 0.26, vib: 10 }), del: 0.22, rev: 0.06, gate: 0.85, line: [
+                "a4:2 c5:2 e5:2 a5:4 g5:2 e5:2 _:2", "f5:2 e5:2 c5:2 a4:4 c5:2 d5:2 _:2", "e5:3 d5:1 c5:2 g4:4 c5:2 e5:2 g5:2", "d5:6 b4:2 d5:2 g5:2 f5:2 d5:2",
+                "a4:2 c5:2 e5:2 a5:4 b5:2 c6:2 _:2", "a5:2 f5:2 c5:2 f5:4 a5:2 g5:2 f5:2", "g5:3 f5:1 d5:2 b4:2 d5:2 g5:2 b5:4", "g#5:6 e5:2 b4:2 e5:2 g#5:2 b5:2",
+                "c6:4 a5:2 f5:2 a5:4 c6:2 a5:2", "b5:4 g5:2 d5:2 g5:4 b5:2 d6:2", "e6:3 d6:1 b5:2 g5:2 e5:4 g5:2 b5:2", "a5:6 e5:2 a5:2 c6:2 e6:4",
+                "d6:2 a5:2 f5:2 d5:2 f5:2 a5:2 d6:2 f6:2", "d6:2 b5:2 g5:2 d5:2 g5:2 b5:2 d6:4", "e6:4 c6:2 g5:2 c6:2 e6:2 g6:4", "e6:2 b5:2 g#5:2 e5:2 g#5:2 b5:2 e6:2 _:2",
+            ].join("|") },
+            { name: "arp", inst: I.pulse(0.125, { level: 0.09 }), pan: 0.35, del: 0.15, gate: 0.7, line: seq(prog, arps) },
+            { name: "bass", inst: I.triangle({ level: 0.12 }), gate: 0.8, line: seq(prog, bass) },
+            { name: "kick", inst: I.thump({ level: 0.34, from: 160, to: 50, decay: 0.04, type: "triangle" }), drum: "9.......9.5....." },
+            { name: "snare", inst: I.hit({ level: 0.28, type: "bandpass", freq: 2200, q: 0.5, decay: 0.035 }), drum: ["....9.......9...", "....9.......9...", "....9.......9...", "....9.......9.69"] },
+            { name: "hat", inst: I.hit({ level: 0.08, freq: 8000, decay: 0.012 }), pan: -0.2, drum: "6.3.6.3.6.3.6.3." },
+        ],
+    });
+}
+
+// 2. Medieval folk in 6/8 (12 sixteenths a bar).
+{
+    const prog = "Dm C Dm Am Dm C G Dm F C Dm Am F G Am Dm";
+    const lute = each({ Dm: "d3 a3 d4 f4 d4 a3", C: "c3 g3 c4 e4 c4 g3", Am: "a2 e3 a3 c4 a3 e3", G: "g2 d3 g3 b3 g3 d3", F: "f2 c3 f3 a3 f3 c3" }, v => cyc(v, 6, 2));
+    const drone = { Dm: "[d2 a2]:12", C: "[c2 g2]:12", Am: "[a2 e3]:12", G: "[g2 d3]:12", F: "[f2 c3]:12" };
+    TUNES.push({
+        name: "Over the Log Bridge", style: "medieval folk · D dorian · 6/8",
+        blurb: "A lilting jig feel: plucked lute, a wooden flute carrying the tune, a drone underneath, frame drum and tambourine. Leans into the castle, the aqueduct ruins and the walled town.",
+        bars: 16, spb: 12, step: 60 / 72 / 6, room: 2,
+        tracks: [
+            { name: "flute", inst: I.flute({ level: 0.2 }), rev: 0.35, pan: 0.1, gate: 0.92, line: [
+                "d5:4 e5:2 f5:4 a5:2", "g5:6 e5:4 c5:2", "d5:4 f5:2 a5:4 g5:2", "e5:8 _:2 a4:2",
+                "d5:4 e5:2 f5:4 a5:2", "c6:6 g5:4 e5:2", "d5:2 g5:2 b5:2 a5:4 g5:2", "f5:2 e5:2 d5:8",
+                "a5:4 c6:2 a5:4 f5:2", "g5:4 e5:2 g5:6", "f5:4 a5:2 d6:4 c6:2", "a5:6 e5:6",
+                "a5:4 c6:2 a5:4 f5:2", "b5:4 d6:2 b5:4 g5:2", "a5:2 g5:2 e5:2 c5:2 e5:2 g5:2", "d5:10 _:2",
+            ].join("|") },
+            { name: "lute", inst: I.pluck({ level: 0.26, bright: 0.55, ring: 1.3 }), rev: 0.18, pan: -0.25, line: seq(prog, lute) },
+            { name: "drone", inst: I.pad({ level: 0.035, cut: 600, a: 0.3 }), rev: 0.2, gate: 1, line: seq(prog, drone) },
+            { name: "frame drum", inst: I.thump({ level: 0.22, from: 110, to: 62, decay: 0.09, skin: 0.5 }), rev: 0.12, drum: ["9.....6..4..", "9.....6.....", "9.....6..4..", "9.....6.4.5."] },
+            { name: "tambourine", inst: I.hit({ level: 0.08, freq: 6000, decay: 0.03, a: 0.004 }), pan: 0.3, rev: 0.1, drum: "..5.5...5.5." },
+        ],
+    });
+}
+
+// 3. Music box waltz (3/4: 12 sixteenths a bar).
+{
+    const prog = "Em C G D Em C D Bm Am D G Em C D Em Em";
+    const low = each({ Em: "e3 b3 e4 g4 e4 b3", C: "c3 g3 c4 e4 c4 g3", G: "g3 b3 d4 g4 d4 b3", D: "d3 a3 d4 f#4 d4 a3", Bm: "b2 f#3 b3 d4 b3 f#3", Am: "a2 e3 a3 c4 a3 e3" }, v => cyc(v, 6, 2));
+    const pad = { Em: "[e3 g3 b3]:12", C: "[e3 g3 c4]:12", G: "[d3 g3 b3]:12", D: "[d3 f#3 a3]:12", Bm: "[d3 f#3 b3]:12", Am: "[e3 a3 c4]:12" };
+    const bass = { Em: "e2:12", C: "c2:12", G: "g2:12", D: "d2:12", Bm: "b2:12", Am: "a2:12" };
+    const box = [[1, 1, 0.38], [2, 0.3, 0.16], [5.43, 0.16, 0.04]];
+    TUNES.push({
+        name: "Mothlight", style: "music-box waltz · E minor · 3/4",
+        blurb: "Quiet and a little wistful: a music box over a soft pad, no drums. Made for dusk and catching moths rather than for running; the calmest candidate.",
+        bars: 16, spb: 12, step: 60 / 84 / 4, room: 2.6, echo: 4, feedback: 0.25,
+        tracks: [
+            { name: "box", inst: I.struck(box, { level: 0.2 }), rev: 0.45, del: 0.12, pan: 0.15, line: [
+                "b5:4 e6:4 d6:4", "c6:8 g5:4", "b5:4 d6:4 b5:4", "a5:8 f#5:4",
+                "g5:4 b5:4 e6:4", "g6:8 e6:4", "f#6:4 d6:4 a5:4", "b5:12",
+                "c6:4 e6:4 c6:4", "d6:4 f#6:4 d6:4", "b5:8 d6:4", "e6:8 b5:4",
+                "c6:4 e6:4 g6:4", "f#6:8 d6:4", "e6:12", "_:4 e5:4 g5:4",
+            ].join("|") },
+            { name: "box low", inst: I.struck(box, { level: 0.075 }), rev: 0.35, pan: -0.2, line: seq(prog, low) },
+            { name: "pad", inst: I.pad({ level: 0.035, cut: 800, a: 0.8, r: 0.6 }), rev: 0.4, gate: 1, line: seq(prog, pad) },
+            { name: "bass", inst: I.sub({ level: 0.07 }), gate: 0.95, line: seq(prog, bass) },
+        ],
+    });
+}
+
+// 4. 16-bit town theme.
+{
+    const prog = "F CE Dm BbC F CE BbC F Bb FA Gm C Bb FA GmC F";
+    const bass = each({ F: "f2 c3 f2 c3", CE: "e2 c3 e2 c3", Dm: "d2 a2 d2 a2", BbC: "bb2 bb2 c3 c3", Bb: "bb2 f2 bb2 f2", FA: "a2 c3 a2 c3", Gm: "g2 d3 g2 d3", C: "c3 g2 c3 g2", GmC: "g2 g2 c3 c3" }, v => cyc(v, 4, 4));
+    const F = "[a3 c4 f4]", C = "[g3 c4 e4]", Dm = "[a3 d4 f4]", Bb = "[bb3 d4 f4]", Gm = "[bb3 d4 g4]";
+    const off = (a, b = a) => `_:2 ${a}:2 _:2 ${a}:2 _:2 ${b}:2 _:2 ${b}:2`;
+    const pizz = { F: off(F), CE: off(C), Dm: off(Dm), BbC: off(Bb, C), Bb: off(Bb), FA: off(F), Gm: off(Gm), C: off(C), GmC: off(Gm, C) };
+    TUNES.push({
+        name: "Walled Town", style: "16-bit town theme · F major · 108 BPM",
+        blurb: "Sunny and bouncy, like a console RPG's village: an ocarina tune over pizzicato strings and a plucked bass, with a tambourine and the odd harp run. The friendliest candidate.",
+        bars: 16, spb: 16, step: 60 / 108 / 4, room: 1.6,
+        tracks: [
+            { name: "ocarina", inst: I.flute({ level: 0.15, harmonics: [1, 0.08, 0.14, 0.02], breath: 0.03, vib: 7 }), rev: 0.3, gate: 0.9, line: [
+                "c5:2 f5:2 a5:4 g5:2 f5:2 a5:4", "g5:6 e5:2 c5:4 e5:2 g5:2", "f5:2 a5:2 d6:4 c6:2 a5:2 f5:4", "d5:2 f5:2 bb5:4 g5:2 e5:2 c5:4",
+                "c5:2 f5:2 a5:4 g5:2 f5:2 c6:4", "c6:3 bb5:1 g5:4 e5:2 g5:2 c6:4", "d6:4 bb5:2 f5:2 e5:2 g5:2 bb5:2 g5:2", "f5:8 _:4 c5:2 f5:2",
+                "d5:2 f5:2 bb5:4 a5:2 bb5:2 d6:4", "c6:6 a5:2 f5:4 a5:4", "bb5:2 a5:2 g5:4 d5:2 g5:2 bb5:4", "g5:2 e5:2 c5:4 e5:2 g5:2 c6:4",
+                "d6:4 bb5:2 f5:2 d6:4 f6:4", "c6:2 a5:2 f5:2 c5:2 f5:2 a5:2 c6:4", "bb5:2 g5:2 d5:2 g5:2 e5:2 g5:2 bb5:2 g5:2", "f5:10 _:6",
+            ].join("|") },
+            { name: "pizzicato", inst: I.pluck({ level: 0.28, bright: 0.45, ring: 0.5, damp: true }), rev: 0.25, pan: -0.25, gate: 1, line: seq(prog, pizz) },
+            { name: "bass", inst: I.pluck({ level: 0.42, bright: 0.25, ring: 0.9, damp: true }), rev: 0.08, gate: 0.8, line: seq(prog, bass) },
+            { name: "harp", inst: I.pluck({ level: 0.2, bright: 0.8, ring: 1.6 }), rev: 0.4, pan: 0.3, line: [..."_______".split("").map(() => "_:16"), "_:8 c4:1 f4:1 a4:1 c5:1 f5:1 a5:1 c6:2", ..."_______".split("").map(() => "_:16"), "_:8 f4:1 a4:1 c5:1 f5:1 a5:1 c6:1 f6:2"].join("|") },
+            { name: "tambourine", inst: I.hit({ level: 0.08, freq: 6500, decay: 0.03, a: 0.003 }), pan: 0.25, rev: 0.1, drum: "..3.7.3...3.7.3." },
+        ],
+    });
+}
+
+// 5. Ambient.
+{
+    const prog = "Bm G D A Bm G Em F#m G A Bm D G A Bm Bm";
+    const harp = each({ Bm: "b2 f#3 b3 d4 f#4 d4 b3 f#3", G: "g2 d3 g3 b3 d4 b3 g3 d3", D: "d3 a3 d4 f#4 a4 f#4 d4 a3", A: "a2 e3 a3 c#4 e4 c#4 a3 e3", Em: "e2 b2 e3 g3 b3 g3 e3 b2", "F#m": "f#2 c#3 f#3 a3 c#4 a3 f#3 c#3" }, v => cyc(v, 8, 2));
+    const pad = { Bm: "[d3 f#3 b3]:16", G: "[d3 g3 b3]:16", D: "[d3 f#3 a3]:16", A: "[c#3 e3 a3]:16", Em: "[e3 g3 b3]:16", "F#m": "[c#3 f#3 a3]:16" };
+    const bass = { Bm: "b2:16", G: "g2:16", D: "d2:16", A: "a2:16", Em: "e2:16", "F#m": "f#2:16" };
+    TUNES.push({
+        name: "The Aqueduct", style: "ambient · B minor · 76 BPM",
+        blurb: "Slow and spacious: a harp with an echo, a deep pad and a few bell notes, no drums at all. Mysterious and old, more atmosphere than tune; it stays out of the way.",
+        bars: 16, spb: 16, step: 60 / 76 / 4, room: 3, echo: 3, feedback: 0.45,
+        tracks: [
+            { name: "bell", inst: I.struck([[1, 1, 0.6], [2.76, 0.35, 0.22], [5.4, 0.15, 0.07]], { level: 0.16 }), rev: 0.5, del: 0.3, pan: 0.2, line: [
+                "_:4 f#5:6 d5:6", "b5:10 a5:6", "f#5:8 a5:8", "e5:12 _:4",
+                "_:4 f#5:6 b5:6", "d6:10 b5:6", "g5:8 e5:8", "f#5:12 _:4",
+                "_:4 b5:4 d6:8", "c#6:8 e6:8", "d6:12 b5:4", "a5:12 _:4",
+                "_:4 b5:4 g5:8", "a5:8 e5:8", "f#5:16", "_:16",
+            ].join("|") },
+            { name: "harp", inst: I.pluck({ level: 0.32, bright: 0.7, ring: 2 }), rev: 0.35, del: 0.3, pan: -0.2, line: seq(prog, harp) },
+            { name: "pad", inst: I.pad({ level: 0.04, cut: 700, a: 1.2, r: 0.9 }), rev: 0.4, gate: 1, line: seq(prog, pad) },
+            { name: "bass", inst: I.sub({ level: 0.08 }), gate: 0.97, line: seq(prog, bass) },
+        ],
+    });
+}
+
+// 6. Cosy guitar and a soft chip lead.
+{
+    const prog = "G Em C D G Em CD G Em C G D Em C AmD G";
+    const guitar = each({ G: "g2 d3 g3 b3 d4 b3 g3 b3", Em: "e2 b2 e3 g3 b3 g3 e3 g3", C: "c3 g3 c4 e4 g4 e4 c4 e4", D: "d3 a3 d4 f#4 a4 f#4 d4 f#4", CD: "c3 g3 c4 e4 d3 a3 d4 f#4", AmD: "a2 e3 a3 c4 d3 a3 d4 f#4" }, v => cyc(v, 8, 2));
+    const bass = { G: "g2:6 g2:2 d3:4 g2:4", Em: "e2:6 e2:2 b2:4 e2:4", C: "c3:6 c3:2 g2:4 c3:4", D: "d3:6 d3:2 a2:4 d3:4", CD: "c3:6 c3:2 d3:6 d3:2", AmD: "a2:6 a2:2 d3:6 d3:2" };
+    TUNES.push({
+        name: "Evening Walk", style: "cosy guitar and chip lead · G major · 100 BPM",
+        blurb: "Warm and easy-going, in the vein of farming and cosy games: finger-picked guitar, a round bass, a soft square-wave lead and light brushes. Keeps a little of the current groove, without the jazz.",
+        bars: 16, spb: 16, step: 60 / 100 / 4, swing: 0.56, room: 1.6, echo: 3, feedback: 0.25,
+        tracks: [
+            { name: "lead", inst: I.pulse(0.5, { level: 0.3, vib: 8, cut: 2200, a: 0.02, r: 0.05, s: 0.8 }), rev: 0.3, del: 0.15, gate: 0.9, line: [
+                "d5:4 b4:2 d5:2 g5:4 e5:2 d5:2", "e5:6 g5:2 e5:4 b4:4", "c5:2 e5:2 g5:4 e5:2 c5:2 e5:4", "d5:8 _:2 a4:2 b4:2 d5:2",
+                "d5:4 b4:2 d5:2 g5:4 a5:2 b5:2", "b5:6 g5:2 e5:4 g5:4", "e5:2 g5:2 c6:4 a5:2 f#5:2 d5:4", "g5:10 _:6",
+                "b5:4 g5:2 e5:2 g5:4 b5:4", "c6:6 g5:2 e5:4 g5:4", "d6:4 b5:2 g5:2 d5:4 g5:4", "a5:8 f#5:4 d5:4",
+                "e5:2 g5:2 b5:4 e6:4 d6:2 b5:2", "c6:4 e6:4 c6:2 g5:2 e5:4", "a5:2 c6:2 e6:4 d6:2 a5:2 f#5:4", "g5:12 _:4",
+            ].join("|") },
+            { name: "guitar", inst: I.pluck({ level: 0.36, bright: 0.6, ring: 1.5 }), rev: 0.2, pan: -0.25, line: seq(prog, guitar) },
+            { name: "bass", inst: I.sub({ level: 0.1 }), gate: 0.85, line: seq(prog, bass) },
+            { name: "kick", inst: I.thump({ level: 0.3, from: 105, to: 46, decay: 0.06 }), drum: ["9.......7.5.....", "9.......7......4"] },
+            { name: "brush", inst: I.hit({ level: 0.14, type: "bandpass", freq: 2600, q: 0.6, decay: 0.05, a: 0.006 }), pan: -0.1, rev: 0.15, drum: "....7.......7..." },
+            { name: "shaker", inst: I.hit({ level: 0.06, type: "bandpass", freq: 5200, q: 1, decay: 0.025, a: 0.008 }), pan: 0.3, drum: "5.2.5.2.5.2.5.2." },
+        ],
+    });
+}
+
+// Level trims measured with lab.measure(): every tune sits at about the same loudness.
+const TRIMS = [0.6, 0.5, 0.63, 0.58, 0.63, 0.53];
+TUNES.forEach((tune, i) => { tune.trim = TRIMS[i]; compile(tune); });
+
+// ---------- playing ----------
+function makeMaster(c)
+{
+    const limiter = new DynamicsCompressorNode(c, { threshold: -6, knee: 6, ratio: 12, attack: 0.003, release: 0.25 });
+    limiter.connect(c.destination);
+    const volume = new GainNode(c, { gain: 1 });
+    volume.connect(limiter);
+    return volume;
+}
+function stepOffset(tune, k)
+{
+    const swing = tune.swing ?? 0.5;
+    return (Math.floor(k / 2) * 2 + (k & 1 ? 2 * swing : 0)) * tune.step;
+}
+function startTune(c, tune, dest, t0)
+{
+    const gain = (value, to) => { const g = new GainNode(c, { gain: value }); g.connect(to); return g; };
+    const fade = gain(1, dest);
+    const bus = gain(tune.trim, fade);
+    const reverb = new ConvolverNode(c, { buffer: impulseBuf(c.sampleRate, tune.room ?? 1.8) });
+    reverb.connect(bus);
+    const delay = new DelayNode(c, { delayTime: (tune.echo ?? 3) * tune.step, maxDelayTime: 2 });
+    const dark = new BiquadFilterNode(c, { type: "lowpass", frequency: 2600, Q: 0.5 });
+    delay.connect(dark);
+    dark.connect(gain(tune.feedback ?? 0.3, delay));
+    dark.connect(bus);
+    const outs = tune.tracks.map(track =>
+    {
+        const input = new GainNode(c, { gain: track.vol ?? 1 });
+        const pan = new StereoPannerNode(c, { pan: track.pan ?? 0 });
+        input.connect(pan).connect(bus);
+        if (track.rev) {input.connect(gain(track.rev, reverb));}
+        if (track.del) {input.connect(gain(track.del, delay));}
+        return input;
+    });
+    const human = rng(99);
+    let index = 0;
+    let loop = 0;
+    return {
+        tune, t0,
+        schedule(until)
+        {
+            for (;;)
+            {
+                const event = tune.events[index];
+                const k = loop * tune.loopSteps + event.step;
+                const t = t0 + stepOffset(tune, k);
+                if (t > until) {return;}
+                const track = tune.tracks[event.ti];
+                const dur = (stepOffset(tune, k + event.len) - stepOffset(tune, k)) * (track.gate ?? 0.9);
+                const vel = (event.vel ?? 1) * (0.9 + 0.2 * human());
+                for (const note of event.notes) {track.inst(c, outs[event.ti], t, note, dur, vel);}
+                if (++index === tune.events.length) {index = 0; loop++;}
+            }
+        },
+        stop()
+        {
+            fade.gain.setTargetAtTime(0, c.currentTime, 0.04);
+            setTimeout(() => fade.disconnect(), 4000);
+        },
+    };
+}
+
+let context = null;
+let master = null;
+let player = null;
+const lookAhead = 1.5;
+
+function play(i)
+{
+    if (!context) {context = new AudioContext(); master = makeMaster(context); master.gain.value = Number(document.getElementById("volume").value);}
+    void context.resume();
+    const same = player && player.tune === TUNES[i];
+    if (player) {player.stop(); player = null;}
+    if (!same)
+    {
+        player = startTune(context, TUNES[i], master, context.currentTime + 0.12);
+        player.schedule(context.currentTime + lookAhead);
+    }
+    render();
+}
+setInterval(() => { if (player) {player.schedule(context.currentTime + lookAhead);} }, 100);
+
+// Renders one pass of a tune offline and reports its level after the limiter.
+async function measure(i, passes = 1)
+{
+    const tune = TUNES[i];
+    const seconds = stepOffset(tune, tune.loopSteps * passes);
+    const c = new OfflineAudioContext(2, Math.ceil(seconds * 44_100), 44_100);
+    startTune(c, tune, makeMaster(c), 0.05).schedule(seconds);
+    const out = await c.startRendering();
+    let peak = 0;
+    let sum = 0;
+    let jump = 0;
+    for (let ch = 0; ch < 2; ch++)
+    {
+        const data = out.getChannelData(ch);
+        for (let n = 0; n < data.length; n++)
+        {
+            peak = Math.max(peak, Math.abs(data[n]));
+            sum += data[n] * data[n];
+            if (n) {jump = Math.max(jump, Math.abs(data[n] - data[n - 1]));}
+        }
+    }
+    const round = x => Math.round(x * 1000) / 1000;
+    return { name: tune.name, seconds: round(seconds), peak: round(peak), rms: round(Math.sqrt(sum / (2 * out.length))), jump: round(jump) };
+}
+window.lab = { TUNES, measure, play, errors, state: () => ({ playing: player?.tune.name ?? null, time: context?.currentTime ?? 0, state: context?.state ?? "none" }) };
+
+// ---------- page ----------
+const list = document.getElementById("tunes");
+TUNES.forEach((tune, i) =>
+{
+    const card = document.createElement("div");
+    card.className = "tune";
+    card.innerHTML = `<button type="button" aria-label="Play ${tune.name}">▶</button><div><h2>${i + 1} · ${tune.name}<small>${tune.style}</small></h2><p>${tune.blurb}</p></div>`;
+    card.querySelector("button").addEventListener("click", () => play(i));
+    list.append(card);
+});
+function render()
+{
+    [...list.children].forEach((card, i) =>
+    {
+        const on = player?.tune === TUNES[i];
+        card.classList.toggle("on", on);
+        card.querySelector("button").textContent = on ? "■" : "▶";
+    });
+}
+const now = document.getElementById("now");
+function frame()
+{
+    if (player)
+    {
+        const tune = player.tune;
+        const since = Math.max(0, context.currentTime - player.t0);
+        const bar = Math.floor(since / (tune.spb * tune.step)) % tune.bars;
+        now.textContent = `${tune.name} · bar ${bar + 1}/${tune.bars}`;
+    }
+    else {now.textContent = "stopped";}
+    requestAnimationFrame(frame);
+}
+frame();
+document.getElementById("volume").addEventListener("input", event => { if (master) {master.gain.setTargetAtTime(Number(event.target.value), context.currentTime, 0.02);} });
+document.getElementById("errors").textContent = errors.join("\n");
+</script>
+</body>
+</html>
