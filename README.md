@@ -18,7 +18,8 @@ The sources are strict TypeScript modules under `src/`, built with [Vite](https:
 
 - Node 22 or newer and [pnpm](https://pnpm.io) (the version is pinned in `package.json`; `corepack enable` picks it up). Run `pnpm install` once.
 - `pnpm run dev` serves the page with reloading; `pnpm run build` writes `dist/index.html`.
-- `pnpm run ok` runs everything a change must pass: the build, the type check (`tsc`, `strict` with `noUncheckedIndexedAccess`) and lint with fixes (ESLint with typescript-eslint's strict type-checked rules and the house formatting rules). `pnpm run qa` is the same without fixing lint; CI runs it on every push and pull request.
+- `pnpm run ok` runs everything a change must pass: the build, the type check (`tsc`, `strict` with `noUncheckedIndexedAccess`), lint with fixes (ESLint with typescript-eslint's strict type-checked rules and the house formatting rules) and the tune check (below). `pnpm run qa` is the same without fixing lint. CI runs `pnpm run qa:ci` on every push and pull request: the build, type check and lint, without the tune check.
+- The tune check needs Playwright's Chromium once: `pnpm exec playwright install chromium`.
 - `AGENTS.md` sums up the rules for changes.
 
 ## Where things live
@@ -27,23 +28,32 @@ The three layers stay apart: instruments (how a note sounds), tunes (which notes
 
 - `src/score.ts`: the `Score` type. A score is plain data: name, bars, steps per bar, step time, swing, room, echo, trim and tracks. A track names its instrument by kind with its settings (`{ kind: "pluck", level: 0.26, bright: 0.55, ring: 1.3 }`), and holds its notes as a line in the notation (or drum bars), its pan, its room and echo sends and its gate.
 - `src/notation.ts`: note names to MIDI and the bar parser. A bar is `<note>:<steps>`, `[<note> <note>]:<steps>` for a chord and `_:<steps>` for a rest; a drum bar is one character per step, a digit for a hit and `.` for none. A bar that doesn't add up to the score's steps per bar throws.
-- `src/voices.ts`: the nine instruments (pulse, triangle, flute, struck metal, plucked string, pad, round bass, thump, noise hit), one function per kind from its settings to a voice that plays one note.
+- `src/voices.ts`: the nine instruments (pulse, triangle, flute, struck metal, plucked string, pad, round bass, thump, noise hit), one function per kind from its settings to a voice that plays one note, and each pitched kind's note range (`ranges`).
 - `src/player.ts`: plays a score on an `AudioContext` through its room, its echo and the master limiter, with a look-ahead scheduler 1.5 s ahead so a background tab keeps playing. Stopping fades the notes and lets the room and echo ring out.
 - `src/render.ts`: renders a score with an `OfflineAudioContext` and measures it: peak, RMS and the largest sample-to-sample step, after the limiter.
+- `src/check.ts`: what the tune check and the levelling measure in the page: notes against each instrument's range, level, the quietest bar, the difference between two renders, and the trim that reaches the target RMS of 0.065.
 - `src/random.ts`: the seeded stream behind every bit of noise, so a score renders the same every time.
-- `src/library/`: the tunes as scores, one file each, listed in `index.ts`. `bars.ts` holds the helpers that spell accompaniments out from chord names.
+- `src/library/`: the tunes as scores, one file each, listed in `index.ts`. `bars.ts` holds the helpers that spell accompaniments out from chord names. `trims.json` holds each tune's trim, written by `pnpm run level`.
+- `tools/`: the Node scripts that drive the built page in Playwright: `check-tunes.mjs` (the tune check), `level-tunes.mjs` (`pnpm run level`) and `page.mjs`, which opens the page offline.
 - `src/main.ts`, `index.html`, `style.css`: the page, for now a bare list that plays the library's tunes one at a time.
 - `docs/music-lab/`: the audition page with the first six tunes, kept as the reference for how they sound.
 
-## Checking a tune's level
+## Checking and levelling tunes
 
-Open the built `dist/index.html` and, in the console:
+`pnpm run test` (part of `ok` and `qa`) checks every library tune in the built `dist/index.html`, offline. A tune fails when it doesn't compile, a note is outside its instrument's range, the page reports an error, a bar is silent (RMS under 0.005), its RMS after the limiter is outside 0.05 to 0.08, its peak is above 0.5, its trim is stale (its RMS is more than 1 % off 0.065), or two renders differ by more than 1e-6. Chromium's oscillators are not bit-exact from one render to the next, so two renders of a tune differ by a few float32 steps (about 1e-7); the check allows that and nothing more.
+
+Each tune plays at a trim that brings it to RMS 0.065. Nobody sets one by hand: after adding or changing a tune, run
+
+```sh
+pnpm run level   # builds, renders every tune and writes src/library/trims.json
+```
+
+and commit the file. To measure one tune by hand, open the built `dist/index.html` and, in the console:
 
 ```js
 await larksong.measure(larksong.library[0])  // => { seconds, peak, rms, jump }
+await larksong.inspect(larksong.library[0])  // => everything the tune check looks at
 ```
-
-Every tune's `trim` is set so it renders at RMS 0.056 to 0.065 with a peak of at most 0.49, as in the lab.
 
 ## License
 

@@ -1,4 +1,4 @@
-import type { Score } from "../score.ts";
+import type { WrittenScore } from "../score.ts";
 import { cyc, each, seq } from "./bars.ts";
 
 const progression = "F CE Dm BbC F CE BbC F Bb FA Gm C Bb FA GmC F";
@@ -10,7 +10,7 @@ const pizzicato = { F: off(F), CE: off(C), Dm: off(Dm), BbC: off(Bb, C), Bb: off
 const rest = Array.from({ length: 7 }, () => "_:16");
 
 /** A 16-bit town theme in F major at 108 BPM: ocarina, pizzicato strings, plucked bass, harp runs and a tambourine. */
-export const walledTown: Score = {
+export const walledTown: WrittenScore = {
     id: "walled-town",
     name: "Walled Town",
     style: "16-bit town theme · F major · 108 BPM",
@@ -20,7 +20,6 @@ export const walledTown: Score = {
     stepSeconds: 60 / 108 / 4,
     roomSeconds: 1.6,
     echo: { steps: 3, feedback: 0.3 },
-    trim: 0.58,
     tracks: [
         {
             name: "ocarina", instrument: { kind: "flute", level: 0.15, harmonics: [1, 0.08, 0.14, 0.02], breath: 0.03, vibrato: 7 }, room: 0.3, gate: 0.9,

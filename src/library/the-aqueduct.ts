@@ -1,4 +1,4 @@
-import type { Score } from "../score.ts";
+import type { WrittenScore } from "../score.ts";
 import { cyc, each, seq } from "./bars.ts";
 
 const progression = "Bm G D A Bm G Em F#m G A Bm D G A Bm Bm";
@@ -7,7 +7,7 @@ const pad = { "Bm": "[d3 f#3 b3]:16", "G": "[d3 g3 b3]:16", "D": "[d3 f#3 a3]:16
 const bass = { "Bm": "b2:16", "G": "g2:16", "D": "d2:16", "A": "a2:16", "Em": "e2:16", "F#m": "f#2:16" };
 
 /** Ambient in B minor at 76 BPM: a bell, a harp with an echo, a deep pad and a bass. */
-export const theAqueduct: Score = {
+export const theAqueduct: WrittenScore = {
     id: "the-aqueduct",
     name: "The Aqueduct",
     style: "ambient · B minor · 76 BPM",
@@ -17,7 +17,6 @@ export const theAqueduct: Score = {
     stepSeconds: 60 / 76 / 4,
     roomSeconds: 3,
     echo: { steps: 3, feedback: 0.45 },
-    trim: 0.63,
     tracks: [
         {
             name: "bell", instrument: { kind: "struck", level: 0.16, partials: [[1, 1, 0.6], [2.76, 0.35, 0.22], [5.4, 0.15, 0.07]] }, room: 0.5, echo: 0.3, pan: 0.2,
