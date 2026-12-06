@@ -5,6 +5,7 @@
 import { pitchClass, tonicName } from "./harmony.ts";
 import { densities } from "./melody.ts";
 import type { Blocks, Melody, Recipe, WrittenMelody } from "./recipe.ts";
+import { currentGenerator } from "./recipe.ts";
 import type { Score } from "./score.ts";
 
 /** The parts of a recipe, each with its own control, die and lock in the workshop. */
@@ -30,10 +31,10 @@ function pick<T>(list: readonly T[], random: () => number, avoid?: T): T
     return chosen;
 }
 
-/** A melody rolled from a fresh seed with a density picked by the dice. */
+/** A melody rolled from a fresh seed with a density picked by the dice, by the current generator. */
 export function rollMelody(random: () => number): Melody
 {
-    return { seed: Math.floor(random() * (maxSeed + 1)), density: pick(densities, random) };
+    return { seed: Math.floor(random() * (maxSeed + 1)), density: pick(densities, random), generator: currentGenerator };
 }
 
 /**

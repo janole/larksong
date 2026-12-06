@@ -1,5 +1,6 @@
 import type { Style } from "../recipe.ts";
 import type { Overtone } from "../score.ts";
+import { ambientCells, chiptuneCells, cosyCells, folkCells, townCells, waltzCells } from "./rhythms.ts";
 
 // Each style is the instruments, mix and accompaniment of one lab tune, so its reference recipe
 // plays that tune again; a register's top sometimes sits where it does to make a bar fall back to
@@ -15,6 +16,7 @@ const chiptune: Style = {
     tempo: [112, 144],
     roomSeconds: 1.2,
     echo: { steps: 3, feedback: 0.3 },
+    cells: chiptuneCells,
     lead: { name: "lead", instrument: { kind: "pulse", duty: 0.25, level: 0.26, vibrato: 10 }, echo: 0.22, room: 0.06, gate: 0.85, range: [61, 96] },
     tracks: [
         // Up and down the chord from the lowest of its tones at or above f3.
@@ -34,6 +36,7 @@ const medievalFolk: Style = {
     tempo: [60, 84],
     roomSeconds: 2,
     echo: { steps: 3, feedback: 0.3 },
+    cells: folkCells,
     lead: { name: "flute", instrument: { kind: "flute", level: 0.2 }, room: 0.35, pan: 0.1, gate: 0.92, range: [63, 92] },
     tracks: [
         { name: "lute", instrument: { kind: "pluck", level: 0.26, bright: 0.55, ring: 1.3 }, room: 0.18, pan: -0.25, register: [41, 68], patterns: ["R:2 5:2 R':2 3':2 R':2 5:2"] },
@@ -51,6 +54,7 @@ const musicBoxWaltz: Style = {
     tempo: [72, 96],
     roomSeconds: 2.6,
     echo: { steps: 4, feedback: 0.25 },
+    cells: waltzCells,
     lead: { name: "box", instrument: { kind: "struck", level: 0.2, partials: comb }, room: 0.45, echo: 0.12, pan: 0.15, range: [67, 93] },
     tracks: [
         // Root, fifth, octave, tenth; when the tenth would climb past g#4, the closer root, third, fifth, octave.
@@ -68,6 +72,7 @@ const town: Style = {
     tempo: [96, 120],
     roomSeconds: 1.6,
     echo: { steps: 3, feedback: 0.3 },
+    cells: townCells,
     lead: { name: "ocarina", instrument: { kind: "flute", level: 0.15, harmonics: [1, 0.08, 0.14, 0.02], breath: 0.03, vibrato: 7 }, room: 0.3, gate: 0.9, range: [66, 95] },
     tracks: [
         { name: "pizzicato", instrument: { kind: "pluck", level: 0.28, bright: 0.45, ring: 0.5, damp: true }, room: 0.25, pan: -0.25, gate: 1, register: [55, 66], patterns: ["_:2 C:2 _:2 C:2 _:2 C:2 _:2 C:2"] },
@@ -90,6 +95,7 @@ const ambient: Style = {
     tempo: [64, 88],
     roomSeconds: 3,
     echo: { steps: 3, feedback: 0.45 },
+    cells: ambientCells,
     lead: { name: "bell", instrument: { kind: "struck", level: 0.16, partials: [[1, 1, 0.6], [2.76, 0.35, 0.22], [5.4, 0.15, 0.07]] }, room: 0.5, echo: 0.3, pan: 0.2, range: [68, 94] },
     tracks: [
         { name: "harp", instrument: { kind: "pluck", level: 0.32, bright: 0.7, ring: 2 }, room: 0.35, echo: 0.3, pan: -0.2, register: [40, 70], patterns: ["R:2 5:2 R':2 3':2 5':2 3':2 R':2 5:2"] },
@@ -107,6 +113,7 @@ const cosyGuitar: Style = {
     swing: 0.56,
     roomSeconds: 1.6,
     echo: { steps: 3, feedback: 0.25 },
+    cells: cosyCells,
     lead: { name: "lead", instrument: { kind: "pulse", duty: 0.5, level: 0.3, vibrato: 8, cutoff: 2200, attack: 0.02, release: 0.05, sustain: 0.8 }, room: 0.3, echo: 0.15, gate: 0.9, range: [63, 94] },
     tracks: [
         { name: "guitar", instrument: { kind: "pluck", level: 0.36, bright: 0.6, ring: 1.5 }, room: 0.2, pan: -0.25, register: [40, 70], patterns: ["R:2 5:2 R':2 3':2 5':2 3':2 R':2 3':2"], split: ["R:2 5:2 R':2 3':2 R:2 5:2 R':2 3':2"] },
