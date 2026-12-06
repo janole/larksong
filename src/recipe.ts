@@ -1,0 +1,326 @@
+// A recipe names the parts of a tune (a style, a progression, a key, a tempo and a melody) and
+// compiles to a score, so the player, the check and the page never see where a tune came from.
+//
+// Patterns and melodies are written in the bar notation of notation.ts, with chord or scale terms
+// in place of note names. A style's pattern term is "R" (the chord's root), "3" or "5" (its third or
+// fifth above that root), "C" (the whole chord, each tone in the octave from the track's lowest
+// note) or "_" for a rest. A melody's term is a scale degree from 1 to 7, with "#" or "b" in front
+// for a note outside the mode. Each "'" after a term lifts it an octave and each "," lowers it.
+
+import type { Chord, Key, Mode } from "./harmony.ts";
+import { degreeOffset, keyName, noteName, parseChord, pitchClass } from "./harmony.ts";
+import type { LineTrack, Score, Track } from "./score.ts";
+
+/** A melody: a written melody's id, or the seed (0 to 2³² − 1) the generator makes one from. */
+export type Melody = { written: string } | { seed: number };
+
+/** A tune named by its parts. The tempo is whole beats per minute. */
+export interface Recipe {
+    style: string;
+    progression: string;
+    key: Key;
+    tempo: number;
+    melody: Melody;
+}
+
+/** The meters a style can have. */
+export type Meter = "3/4" | "4/4" | "6/8";
+
+// Steps per bar and steps per felt beat (a dotted quarter in 6/8), in sixteenths.
+const meters: Readonly<Record<Meter, { bar: number; beat: number }>> = {
+    "3/4": { bar: 12, beat: 4 },
+    "4/4": { bar: 16, beat: 4 },
+    "6/8": { bar: 12, beat: 6 },
+};
+
+/** A chord progression in a mode, in any key: one roman numeral per bar, or two joined by "-" for half a bar each. */
+export interface Progression {
+    id: string;
+    name: string;
+    mode: Mode;
+    /** The bars, split by spaces, e.g. "i VII i v". Eight or sixteen of them. */
+    chords: string;
+    /** The A and B sections in order, which together cover every bar. */
+    sections: readonly { name: "A" | "B"; bars: number }[];
+    /** A word or two for the feeling, e.g. "wistful". */
+    mood: string;
+}
+
+/** How a track sounds and sits in the mix, without its notes. */
+export type TrackMix = Omit<LineTrack, "line">;
+
+/** An accompanying track: the pattern for a bar in chord terms, and the notes it may use. */
+export interface PatternPart extends TrackMix {
+    /** The lowest and highest note: a root is the lowest of its pitch class from the first. */
+    register: readonly [number, number];
+    /** One bar each, tried in order: a bar takes the first whose notes all fit the register. */
+    patterns: readonly string[];
+}
+
+/** A drum track, played as written. */
+export interface DrumPart extends TrackMix {
+    drum: readonly string[];
+}
+
+/** The lead that plays the melody, and the notes it may use: the melody sits in the octave that fits, nearest the middle. */
+export interface LeadPart extends TrackMix {
+    range: readonly [number, number];
+}
+
+/** A style: the meter, the tempo it suits, the mix and every track's instrument and pattern. It knows nothing about any one tune. */
+export interface Style {
+    id: string;
+    name: string;
+    meter: Meter;
+    tempo: readonly [number, number];
+    swing?: number;
+    roomSeconds: number;
+    echo: { steps: number; feedback: number };
+    lead: LeadPart;
+    tracks: readonly (PatternPart | DrumPart)[];
+}
+
+/** A melody in scale degrees over a named progression and meter, so it follows the key and suits any lead. */
+export interface WrittenMelody {
+    id: string;
+    name: string;
+    progression: string;
+    meter: Meter;
+    /** The bars in degree terms, split by "|". */
+    line: string;
+}
+
+/** The blocks a recipe is compiled from, and each style's trim. */
+export interface Blocks {
+    styles: readonly Style[];
+    progressions: readonly Progression[];
+    melodies: readonly WrittenMelody[];
+    trims: Readonly<Partial<Record<string, number>>>;
+}
+
+interface Token {
+    body: string;
+    length: number;
+}
+
+function find<T extends { id: string }>(list: readonly T[], id: string, what: string): T
+{
+    const found = list.find(item => item.id === id);
+    if (!found) {throw new Error(`no ${what} "${id}"`);}
+    return found;
+}
+
+function tokens(bar: string, where: string): Token[]
+{
+    return (bar.match(/\[[^\]]+\](?::\d+)?|\S+/g) ?? []).map(token =>
+    {
+        const [, body, steps] = /^([^:]+)(?::(\d+))?$/.exec(token) ?? [];
+        if (body === undefined) {throw new Error(`${where}: bad token "${token}"`);}
+        return { body, length: Number(steps ?? 1) };
+    });
+}
+
+// The octave marks after a term, as semitones.
+function octaves(marks: string): number
+{
+    return 12 * ((marks.match(/'/g)?.length ?? 0) - (marks.match(/,/g)?.length ?? 0));
+}
+
+function progressionBars(progression: Progression): Chord[][]
+{
+    const bars = progression.chords.trim().split(/\s+/).map(bar => bar.split("-").map(numeral => parseChord(numeral, progression.mode)));
+    const where = `progression ${progression.id}`;
+    if (bars.length !== 8 && bars.length !== 16) {throw new Error(`${where} has ${String(bars.length)} bars, wants 8 or 16`);}
+    if (bars.some(bar => bar.length > 2)) {throw new Error(`${where}: a bar has more than two chords`);}
+    if (progression.sections.reduce((sum, section) => sum + section.bars, 0) !== bars.length) {throw new Error(`${where}: its sections don't cover its bars`);}
+    return bars;
+}
+
+// The notes of one pattern term over a chord, or null for a rest.
+function voice(body: string, chord: Chord, tonic: number, low: number, where: string): number[] | null
+{
+    const [, term, marks] = /^([R35C_])([',]*)$/.exec(body) ?? [];
+    if (term === undefined || marks === undefined) {throw new Error(`${where}: bad pattern term "${body}"`);}
+    if (term === "_") {return null;}
+    const lowest = (pc: number): number => low + ((pc - low) % 12 + 12) % 12;
+    const root = lowest(tonic + chord.root);
+    if (term === "C") {return [chord.root, chord.root + chord.third, chord.root + chord.fifth].map(tone => lowest(tonic + tone) + octaves(marks)).sort((a, b) => a - b);}
+    return [root + (term === "3" ? chord.third : term === "5" ? chord.fifth : 0) + octaves(marks)];
+}
+
+// A token as the notation writes it: a rest, a note or a chord, with its length.
+function written(notes: readonly number[] | null, length: number): string
+{
+    const body = notes === null ? "_" : notes.length === 1 ? noteName(notes[0] ?? 0) : `[${notes.map(noteName).join(" ")}]`;
+    return `${body}:${String(length)}`;
+}
+
+// A token's start and length, split at the middle of a two-chord bar so each half has its chord.
+function pieces(at: number, length: number, half: number, split: boolean): (readonly [number, number])[]
+{
+    return split && at < half && at + length > half ? [[at, half - at], [half, at + length - half]] : [[at, length]];
+}
+
+// One bar of a pattern over its one or two chords, or null when a note leaves the register.
+function patternBar(pattern: string, chords: readonly Chord[], tonic: number, part: PatternPart, stepsPerBar: number): string | null
+{
+    const half = stepsPerBar / 2;
+    const where = `${part.name}: pattern "${pattern}"`;
+    const out: string[] = [];
+    let at = 0;
+    for (const token of tokens(pattern, where))
+    {
+        for (const [start, length] of pieces(at, token.length, half, chords.length === 2))
+        {
+            const chord = chords[start >= half ? chords.length - 1 : 0];
+            if (!chord) {throw new Error(`${where}: a bar has no chord`);}
+            const notes = voice(token.body, chord, tonic, part.register[0], where);
+            if (notes?.some(note => note > part.register[1])) {return null;}
+            out.push(written(notes, length));
+        }
+        at += token.length;
+    }
+    if (at !== stepsPerBar) {throw new Error(`${where} has ${String(at)} steps, wants ${String(stepsPerBar)}`);}
+    return out.join(" ");
+}
+
+function patternTrack(part: PatternPart, bars: readonly Chord[][], tonic: number, stepsPerBar: number): LineTrack
+{
+    const { register: _register, patterns, ...mix } = part;
+    const line = bars.map((chords, b) =>
+    {
+        for (const pattern of patterns)
+        {
+            const bar = patternBar(pattern, chords, tonic, part, stepsPerBar);
+            if (bar !== null) {return bar;}
+        }
+        throw new Error(`${part.name}: no pattern fits the register in bar ${String(b + 1)}`);
+    });
+    return { ...mix, line: line.join(" | ") };
+}
+
+// The written melody as the lead plays it in this key, in the octave that fits its range.
+function leadTrack(lead: LeadPart, melody: WrittenMelody, key: Key, bars: number): LineTrack
+{
+    const { range, ...mix } = lead;
+    const where = `melody ${melody.id}`;
+    const lines = melody.line.split("|").map(bar => tokens(bar, where).map(token =>
+    {
+        if (token.body === "_") {return { ...token, offset: null };}
+        const [, accidental, degree, marks] = /^([#b]?)([1-7])([',]*)$/.exec(token.body) ?? [];
+        if (degree === undefined || marks === undefined) {throw new Error(`${where}: bad degree "${token.body}"`);}
+        return { ...token, offset: degreeOffset(key.mode, Number(degree)) + (accidental === "#" ? 1 : accidental === "b" ? -1 : 0) + octaves(marks) };
+    }));
+    if (lines.length !== bars) {throw new Error(`${where} has ${String(lines.length)} bars, wants ${String(bars)}`);}
+    const offsets = lines.flat().flatMap(token => token.offset === null ? [] : [token.offset]);
+    const [low, high] = [Math.min(...offsets), Math.max(...offsets)];
+    const middle = (range[0] + range[1]) / 2;
+    let base: number | null = null;
+    for (let tonic = pitchClass(key.tonic); tonic < 128; tonic += 12)
+    {
+        const fits = tonic + low >= range[0] && tonic + high <= range[1];
+        if (fits && (base === null || Math.abs(tonic + (low + high) / 2 - middle) < Math.abs(base + (low + high) / 2 - middle))) {base = tonic;}
+    }
+    if (base === null) {throw new Error(`${where} doesn't fit ${lead.name}'s range in ${keyName(key)}`);}
+    const tonic = base;
+    const line = lines.map(bar => bar.map(token => `${token.offset === null ? "_" : noteName(tonic + token.offset)}:${String(token.length)}`).join(" "));
+    return { ...mix, line: line.join(" | ") };
+}
+
+/** Compiles a recipe from the blocks to a score; throws on anything that doesn't fit together. */
+export function compile(recipe: Recipe, blocks: Blocks): Score
+{
+    const style = find(blocks.styles, recipe.style, "style");
+    const progression = find(blocks.progressions, recipe.progression, "progression");
+    if (!("written" in recipe.melody)) {throw new Error("a seeded melody needs the melody generator, which isn't written yet");}
+    const melody = find(blocks.melodies, recipe.melody.written, "melody");
+    if (recipe.key.mode !== progression.mode) {throw new Error(`progression ${progression.id} is in ${progression.mode}, not ${recipe.key.mode}`);}
+    if (melody.progression !== progression.id) {throw new Error(`melody ${melody.id} is written over ${melody.progression}, not ${progression.id}`);}
+    if (melody.meter !== style.meter) {throw new Error(`melody ${melody.id} is in ${melody.meter}, style ${style.id} in ${style.meter}`);}
+    if (recipe.tempo < style.tempo[0] || recipe.tempo > style.tempo[1]) {throw new Error(`style ${style.id} plays at ${String(style.tempo[0])} to ${String(style.tempo[1])} BPM, not ${String(recipe.tempo)}`);}
+    const meter = meters[style.meter];
+    const bars = progressionBars(progression);
+    const tonic = pitchClass(recipe.key.tonic);
+    const tracks: Track[] = [
+        leadTrack(style.lead, melody, recipe.key, bars.length),
+        ...style.tracks.map(part => "drum" in part ? part : patternTrack(part, bars, tonic, meter.bar)),
+    ];
+    return {
+        id: encodeRecipe(recipe),
+        name: melody.name,
+        style: style.name,
+        key: keyName(recipe.key),
+        tempo: recipe.tempo,
+        meter: style.meter,
+        blurb: `A recipe: the ${style.name} style over the ${progression.name} progression (${progression.mood}), with the ${melody.name} melody.`,
+        bars: bars.length,
+        stepsPerBar: meter.bar,
+        stepSeconds: 60 / recipe.tempo / meter.beat,
+        ...style.swing === undefined ? {} : { swing: style.swing },
+        roomSeconds: style.roomSeconds,
+        echo: style.echo,
+        trim: blocks.trims[style.id] ?? 1,
+        tracks,
+    };
+}
+
+// Link format, after BeepBox's song links: a version first, so an old link keeps decoding when
+// the format changes, then fields that each start with a one-letter tag, in URL-safe characters.
+// Blocks are named by id, not by position, so adding or reordering blocks breaks no link.
+const version = "1";
+const modeLetters: Readonly<Record<Mode, string>> = { major: "M", minor: "m", dorian: "d", mixolydian: "x" };
+const idPattern = /^[a-z0-9-]+$/;
+const maxSeed = 0xFF_FF_FF_FF;
+
+/** A recipe as a short URL-safe string, e.g. "1.smusic-box-waltz.pmothlight.kem.t84.wmothlight". */
+export function encodeRecipe(recipe: Recipe): string
+{
+    for (const id of [recipe.style, recipe.progression, ...("written" in recipe.melody ? [recipe.melody.written] : [])])
+    {
+        if (!idPattern.test(id)) {throw new Error(`id "${id}" is not lowercase letters, digits and "-"`);}
+    }
+    if (!Number.isInteger(recipe.tempo) || recipe.tempo <= 0) {throw new Error(`tempo ${String(recipe.tempo)} is not a whole number of beats`);}
+    if ("seed" in recipe.melody && !(Number.isInteger(recipe.melody.seed) && recipe.melody.seed >= 0 && recipe.melody.seed <= maxSeed)) {throw new Error(`seed ${String(recipe.melody.seed)} is not a whole number from 0 to ${String(maxSeed)}`);}
+    pitchClass(recipe.key.tonic);
+    const melody = "written" in recipe.melody ? `w${recipe.melody.written}` : `r${recipe.melody.seed.toString(36)}`;
+    return [version, `s${recipe.style}`, `p${recipe.progression}`, `k${recipe.key.tonic.replace("#", "s")}${modeLetters[recipe.key.mode]}`, `t${String(recipe.tempo)}`, melody].join(".");
+}
+
+// The key a link's "k" field names, e.g. "csm" for C# minor.
+function decodeKey(field: string): Key
+{
+    const [, tonic, accidental, letter] = /^([a-g])(s|b)?([Mmdx])$/.exec(field) ?? [];
+    const mode = (Object.keys(modeLetters) as Mode[]).find(name => modeLetters[name] === letter);
+    if (tonic === undefined || mode === undefined) {throw new Error("a recipe link needs a key");}
+    return { tonic: `${tonic}${accidental === "s" ? "#" : accidental ?? ""}`, mode };
+}
+
+// The melody a link's "w" or "r" field names.
+function decodeMelody(written: string | undefined, seed: string | undefined): Melody
+{
+    if ((written === undefined) === (seed === undefined)) {throw new Error("a recipe link needs a melody or a seed");}
+    if (written !== undefined)
+    {
+        if (!idPattern.test(written)) {throw new Error(`bad melody id "${written}"`);}
+        return { written };
+    }
+    const value = Number.parseInt(seed ?? "", 36);
+    if (!/^[0-9a-z]{1,7}$/.test(seed ?? "") || value > maxSeed) {throw new Error(`bad seed "${seed ?? ""}"`);}
+    return { seed: value };
+}
+
+/** The recipe a string from `encodeRecipe` names; throws on a string that isn't one. */
+export function decodeRecipe(text: string): Recipe
+{
+    const [head, ...fields] = text.split(".");
+    if (head !== version) {throw new Error(`recipe link version "${head ?? ""}" is not ${version}`);}
+    const values = new Map(fields.map(field => [field.charAt(0), field.slice(1)]));
+    if (values.size !== fields.length) {throw new Error("a recipe link field appears twice");}
+    if ([...values.keys()].some(tag => !"spktwr".includes(tag) || tag === "")) {throw new Error("a recipe link has an unknown field");}
+    const style = values.get("s") ?? "";
+    const progression = values.get("p") ?? "";
+    const tempo = values.get("t") ?? "";
+    if (!idPattern.test(style) || !idPattern.test(progression)) {throw new Error("a recipe link needs a style and a progression");}
+    if (!/^[1-9]\d*$/.test(tempo)) {throw new Error("a recipe link needs a tempo");}
+    return { style, progression, key: decodeKey(values.get("k") ?? ""), tempo: Number(tempo), melody: decodeMelody(values.get("w"), values.get("r")) };
+}

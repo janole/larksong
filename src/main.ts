@@ -1,13 +1,15 @@
 // The library page: every tune in a table grouped by style, a filter and a search over it, one
 // tune playing at a time with its roll and the bar now sounding, and the tune in the URL
 // (`#tune=<id>`), and a verdict per tune (keep, maybe or drop, with a remark) that exports as
-// text. A `window.larksong` handle lets checks render, inspect and level tunes.
+// text. A `window.larksong` handle lets checks render, inspect and level tunes and recipes.
 
-import { inspect, levelTrim, targetRms } from "./check.ts";
+import { blocks } from "./blocks/index.ts";
+import { inspect, inspectRecipes, levelStyleTrims, levelTrim, targetRms } from "./check.ts";
 import { library } from "./library/index.ts";
 import { Player } from "./player.ts";
 import type { Rating, Verdict } from "./ratings.ts";
 import { formatRatings, loadRatings, oneLine, parseRatings, saveRatings, verdicts } from "./ratings.ts";
+import { compile, decodeRecipe, encodeRecipe } from "./recipe.ts";
 import { measure } from "./render.ts";
 import { drawRoll } from "./roll.ts";
 import type { Score } from "./score.ts";
@@ -522,7 +524,7 @@ declare global
 {
     interface Window {
         /** For checks only. */
-        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; formatRatings: typeof formatRatings; parseRatings: typeof parseRatings };
+        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; inspectRecipes: typeof inspectRecipes; levelStyleTrims: typeof levelStyleTrims; blocks: typeof blocks; compile: typeof compile; decodeRecipe: typeof decodeRecipe; encodeRecipe: typeof encodeRecipe; formatRatings: typeof formatRatings; parseRatings: typeof parseRatings };
     }
 }
-window.larksong = { library, measure, player, inspect, levelTrim, targetRms, formatRatings, parseRatings };
+window.larksong = { library, measure, player, inspect, levelTrim, targetRms, inspectRecipes, levelStyleTrims, blocks, compile, decodeRecipe, encodeRecipe, formatRatings, parseRatings };
