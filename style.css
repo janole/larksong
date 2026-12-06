@@ -2,3 +2,11 @@
 body { margin: 0; background: #17131f; color: #e9e2d6; font: 15px/1.5 system-ui, sans-serif; }
 main { max-width: 70ch; margin: 0 auto; padding: 32px 24px; }
 h1 { margin: 0 0 8px; font: 600 20px/1.2 ui-monospace, Menlo, monospace; letter-spacing: 0.04em; color: #8fb573; }
+.bar { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: #9d93ab; font-size: 13px; }
+#now { margin-left: auto; font: 13px ui-monospace, Menlo, monospace; color: #f2a65a; }
+#tunes { list-style: none; margin: 0; padding: 0; }
+#tunes li { display: flex; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #382f4a; }
+#tunes li.on strong { color: #f2a65a; }
+#tunes button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: #382f4a; color: inherit; cursor: pointer; }
+#tunes li.on button { background: #f2a65a; color: #201505; }
+#tunes small { color: #8fb573; font: 12px ui-monospace, Menlo, monospace; }
