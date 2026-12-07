@@ -1,5 +1,5 @@
 // The song checks: the written test song compiles in range on every machine, the same every time,
-// with its sections covering its bars; its link reads back and bad links are refused; its key
+// with its sections covering its bars; its link and a rolled song's read back and bad links are refused; its key
 // change moves the last chorus up as written; its half-time chorus plays the style's half-time
 // drums; its loudest section is the last chorus and each section cut out on its own compiles to
 // the song's own notes in those bars; and forms that don't fit are refused.
@@ -12,7 +12,7 @@ import { compileScore } from "./notation.ts";
 import type { LineTrack, Score } from "./score.ts";
 import type { FormSection, SongBlocks, SongRecipe } from "./song.ts";
 import { compileSong, decodeSong, encodeSong, loudestSection, sectionAt, sectionScore } from "./song.ts";
-import { songBlocks, testSongRecipe } from "./songs/index.ts";
+import { songBlocks, testRollRecipe, testSongRecipe } from "./songs/index.ts";
 
 // A track's events from step `from` for `steps` steps, moved to start at 0, without human timing.
 function window(events: readonly NoteEvent[], track: number, from: number, steps: number): string
@@ -50,7 +50,10 @@ function linkProblems(score: Score, recipe: SongRecipe): string[]
     if (score.id !== link) {found.push(`its id ${score.id} is not its link ${link}`);}
     if (JSON.stringify(decodeSong(link)) !== JSON.stringify(recipe)) {found.push(`link ${link} reads back as ${JSON.stringify(decodeSong(link))}`);}
     if (JSON.stringify(compileSong(decodeSong(link), songBlocks)) !== JSON.stringify(score)) {found.push(`link ${link} compiles to another song`);}
-    const bad = ["1.stest-pop.ftest-song.kcM.t112", "a.stest-pop.kcM.t112", "a.stest-pop.ftest-song.t112", "a.stest-pop.ftest-song.kcM", "a.stest-pop.ftest-song.kcM.t112.x1", "a.stest-pop.ftest-song.kcM.t112.t96", "a.sTest.ftest-song.kcM.t112", "a.stest-pop.ftest-song.khM.t112", "a.stest-pop.ftest-song.kcM.t0"];
+    const rolled = encodeSong(testRollRecipe);
+    if (JSON.stringify(decodeSong(rolled)) !== JSON.stringify(testRollRecipe)) {found.push(`link ${rolled} reads back as ${JSON.stringify(decodeSong(rolled))}`);}
+    if (compileSong(testRollRecipe, songBlocks).id !== rolled) {found.push(`the rolled test song's id is not its link ${rolled}`);}
+    const bad = ["a.stest-pop.ftest-roll.kcM.t112.rZ", "a.stest-pop.ftest-roll.kcM.t112.r1z141z4", "1.stest-pop.ftest-song.kcM.t112", "a.stest-pop.kcM.t112", "a.stest-pop.ftest-song.t112", "a.stest-pop.ftest-song.kcM", "a.stest-pop.ftest-song.kcM.t112.x1", "a.stest-pop.ftest-song.kcM.t112.t96", "a.sTest.ftest-song.kcM.t112", "a.stest-pop.ftest-song.khM.t112", "a.stest-pop.ftest-song.kcM.t0"];
     for (const text of bad)
     {
         try
@@ -164,6 +167,12 @@ function refusalProblems(): string[]
         ["no such form", { ...testSongRecipe, form: "none" }, songBlocks],
         ["a feel naming no track", testSongRecipe, { ...songBlocks, styles: songBlocks.styles.map(style => ({ ...style, feels: { half: { cowbell: { drum: ["9..............."] } } } })) }],
         ["a feel giving a drum track patterns", testSongRecipe, { ...songBlocks, styles: songBlocks.styles.map(style => ({ ...style, feels: { half: { kick: { patterns: ["R:16"] } } } })) }],
+        ["a seed for a written melody", { ...testSongRecipe, seed: 1 }, songBlocks],
+        ["a hook for a written melody", testSongRecipe, { ...songBlocks, forms: [{ ...form, hook: "5:16" }] }],
+        ["the melody of some sections written", testRollRecipe, { ...songBlocks, forms: songBlocks.forms.map(entry => entry.id === testRollRecipe.form ? { ...entry, sections: entry.sections.map((section, i) => i === 1 ? { ...section, melody: "1:16 | 1:16 | 1:16 | 1:16 | 1:16 | 1:16 | 1:16 | 1:16" } : section) } : entry) }],
+        ["no seed for a rolled melody", { ...testRollRecipe, seed: undefined }, songBlocks],
+        ["a rolled chorus of three bars", testRollRecipe, { ...songBlocks, forms: songBlocks.forms.map(entry => entry.id === testRollRecipe.form ? { ...entry, sections: entry.sections.map(section => section.name === "chorus" ? { ...section, chords: "I V vi" } : section) } : entry) }],
+        ["a hook off the chorus's chords", testRollRecipe, { ...songBlocks, forms: songBlocks.forms.map(entry => entry.id === testRollRecipe.form ? { ...entry, hook: "7:16" } : entry) }],
     ];
     const found: string[] = [];
     for (const [what, recipe, blocks] of cases)
@@ -205,7 +214,7 @@ export function songCheck(): { line: string; problems: string[] }
     ].map(problem => `song: ${problem}`);
     const sections = score.sections ?? [];
     return {
-        line: `Test song ${score.id}: ${String(score.bars)} bars in ${String(sections.length)} sections compile in range on each of ${String(machines.length)} machines, the same twice; its link reads back and 9 bad links are refused; the last chorus is the first a whole step up; the half-time choruses play their own drums; the loudest section is the last chorus and every section on its own plays the song's notes; 11 unfit songs are refused`,
+        line: `Test song ${score.id}: ${String(score.bars)} bars in ${String(sections.length)} sections compile in range on each of ${String(machines.length)} machines, the same twice; its link (and a rolled song's, with its seed) reads back and 11 bad links are refused; the last chorus is the first a whole step up; the half-time choruses play their own drums; the loudest section is the last chorus and every section on its own plays the song's notes; 17 unfit songs are refused`,
         problems,
     };
 }
