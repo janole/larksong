@@ -405,24 +405,17 @@ body.console main { max-width: 1400px; padding: 30px 32px 36px; }
 body.console .verdicts-dialog { color-scheme: dark; }
 .cs-keys kbd { background: color-mix(in srgb, var(--cs-thumb-mark) 50%, transparent); border-color: color-mix(in srgb, var(--cs-edge-strong) 35%, transparent); color: var(--cs-ink); }
 
-/* The arrangement follows the window. */
-@media (max-width: 1279px) {
+/* The arrangement follows the window. Its queries are in em, so enlarged text picks a roomier one. */
+@media (width < 80em) {
     .cs-main { grid-template-columns: 12.5rem minmax(0, 1fr) 15rem; }
 }
-@media (max-width: 1000px) {
-    body.console main { padding: 16px 12px 24px; }
-    .cs-main { grid-template-columns: 1fr; }
-    .cs-hero { order: -1; }
-    .cs-vents { display: none; }
-    .cs-parts { grid-template-columns: repeat(5, minmax(var(--cs-hit), 1fr)); }
-    .cs-panel-edit { grid-template-columns: minmax(0, 1fr); grid-template-areas: "parts" "bay" "box" "sliders"; }
-    .cs-sliders { border-left: 0; box-shadow: none; padding-left: 0; }
-}
+/* The More panel and its deck key belong to the compact Workshop. */
+.cs-panel-more, .cs-deck-more { display: none; }
 /* On laptop and desktop windows the Workshop fits the window without page scrolling: the console fills
    the height, the screen's roll takes what is left over, and the deck scrolls only once the roll is at
-   its least. Below 44rem of height the page scrolls instead. */
-@media (width > 1000px) {
-    body.console main:has(> #workshop:not([hidden])) { display: flex; flex-direction: column; height: 100dvh; min-height: 44rem; padding-block: 12px; }
+   its least. A narrower or shorter window gets the compact Workshop below. */
+@media (width > 62.5em) and (height >= 44em) {
+    body.console main:has(> #workshop:not([hidden])) { display: flex; flex-direction: column; height: 100dvh; padding-block: 12px; }
     #workshop:not([hidden]), #workshop .cs-shadow, #workshop .cs, #workshop .cs-face { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
     #workshop .cs-top { flex: none; padding-block: var(--cs-space-9) var(--cs-space-6); }
     #workshop .cs-main { flex: 1 1 0; padding-block: var(--cs-space-9) var(--cs-space-11); }
@@ -434,7 +427,7 @@ body.console .verdicts-dialog { color-scheme: dark; }
 }
 /* At laptop height the deck shows one panel at a time, chosen with its Style and Edit keys; both panels
    share one cell so the deck keeps its height when they switch, and the shown one scrolls if it must. */
-@media (width > 1000px) and ((width < 1280px) or (height < 60rem)) {
+@media (width > 62.5em) and (height >= 44em) and ((width < 80em) or (height < 60em)) {
     #workshop .cs-deck {
         grid-template-columns: auto minmax(0, 1fr);
         grid-template-rows: minmax(0, 1fr);
@@ -448,6 +441,68 @@ body.console .verdicts-dialog { color-scheme: dark; }
     #workshop .cs-panel { grid-area: 1 / 2; min-height: 0; margin: calc(-1 * var(--cs-space-4)); padding: var(--cs-space-4); border-top: 0; box-shadow: none; overflow-y: auto; scroll-padding-block: var(--cs-space-7); }
     #workshop .cs-panel-style > .cs-silk { display: none; }
     #workshop .cs-deck[data-panel="style"] .cs-panel-edit, #workshop .cs-deck[data-panel="edit"] .cs-panel-style { visibility: hidden; }
+}
+/* The compact Workshop (phones, short windows, enlarged text) also fits the window: the screen, then a
+   listening strip with Play, the dial, Roll all and the verdicts, then the deck's Style, Edit and More
+   keys over one panel, which scrolls. `src/compact.ts` moves Roll all and the verdicts into the strip, and
+   the recipe, volume, remark, verdict export and shortcuts into the More panel. Below 42rem of height the
+   page scrolls instead, and below 20rem when the window is wide. */
+@media (width <= 62.5em) or (height < 44em) {
+    body.console main { padding: 8px 8px 14px; }
+    body.console main:has(> #workshop:not([hidden])) { display: flex; flex-direction: column; height: 100dvh; min-height: 42rem; }
+    #workshop:not([hidden]), #workshop .cs-shadow, #workshop .cs, #workshop .cs-face { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+    #workshop .cs-top { flex: none; column-gap: var(--cs-space-7); padding: var(--cs-space-7) var(--cs-inset) var(--cs-space-4); }
+    #workshop .cs-stripes { grid-row: auto; width: 3rem; }
+    #workshop .cs-name { font-size: var(--cs-text-2xl); }
+    #workshop .cs-badge { grid-column: -2; font-size: var(--cs-text-xl); }
+    #workshop .cs-vents, #workshop .cs-sub, #workshop .cs-right { display: none; }
+    #workshop .cs-main { flex: 1 1 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; padding: var(--cs-space-6) calc(var(--cs-inset) - var(--cs-rim)) var(--cs-space-7); }
+    #workshop .cs-hero { gap: var(--cs-space-6); }
+    #workshop .cs-frame { flex-basis: 8.5rem; min-height: 8.5rem; }
+    #workshop .cs-listening { gap: var(--cs-space-6) var(--cs-space-7); }
+    #workshop .cs-listening .cs-rollrow { flex: 1 1 12rem; gap: var(--cs-space-6); }
+    #workshop .cs-listening .cs-go { height: var(--cs-cap-lg); }
+    #workshop .cs-listening .cs-marks { flex: 1 1 100%; }
+    #workshop .cs-deck {
+        flex: 0 1 auto;
+        min-height: 10rem;
+        margin-top: 0;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        row-gap: var(--cs-space-7);
+        padding: var(--cs-space-6) var(--cs-inset) var(--cs-space-9);
+    }
+    #workshop .cs-deck-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #workshop .cs-deck-key { width: auto; height: var(--cs-hit); flex-direction: row; gap: var(--cs-space-4); }
+    #workshop .cs-deck-key svg { width: var(--cs-icon-md); height: var(--cs-icon-md); }
+    #workshop .cs-panel { grid-area: 2 / 1; min-height: 0; margin: calc(-1 * var(--cs-space-4)); padding: var(--cs-space-4); border-top: 0; box-shadow: none; overflow-y: auto; scroll-padding-block: var(--cs-space-7); }
+    #workshop .cs-panel-style > .cs-silk { display: none; }
+    #workshop .cs-panel-edit { grid-template-columns: minmax(0, 1fr); grid-template-areas: "parts" "bay" "box" "sliders"; }
+    #workshop .cs-parts { grid-template-columns: repeat(5, minmax(var(--cs-hit), 1fr)); }
+    #workshop .cs-sliders { border-left: 0; box-shadow: none; padding-left: 0; }
+    #workshop .cs-panel-more { display: grid; gap: var(--cs-space-9); align-content: start; }
+    #workshop .cs-deck-more { display: flex; }
+    #workshop .cs-deck:not([data-panel="style"]) .cs-panel-style, #workshop .cs-deck:not([data-panel="edit"]) .cs-panel-edit, #workshop .cs-deck:not([data-panel="more"]) .cs-panel-more { visibility: hidden; }
+    #workshop .cs-more-mark { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--cs-space-7); align-items: center; }
+    #workshop .cs-more-mark .cs-small { padding-inline: var(--cs-space-7); }
+    #workshop .cs-more-keys .cs-keys { display: flex; margin: 0; }
+    #workshop .cs-glass .cs-soft { min-height: var(--cs-hit); }
+}
+/* A short, wide window (a phone on its side, or a laptop with enlarged text) sets the screen beside the
+   listening strip and the deck. */
+@media (height < 44em) and (orientation: landscape) {
+    body.console main:has(> #workshop:not([hidden])) { min-height: 20rem; }
+    #workshop .cs-top { display: none; }
+    #workshop .cs-face { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--cs-space-7) var(--cs-space-9); padding: var(--cs-space-7) var(--cs-space-9) var(--cs-space-9); }
+    #workshop .cs-main, #workshop .cs-hero { display: contents; }
+    #workshop .cs-hero > .cs-bezel { grid-area: 1 / 1 / 3 / 2; min-height: 0; }
+    #workshop .cs-frame { flex-basis: 6rem; min-height: 6rem; }
+    #workshop .cs-listening { grid-area: 1 / 2; }
+    #workshop .cs-deck { grid-area: 2 / 2; min-height: 0; padding: 0; border-top: 0; }
+}
+/* A finger gets the hit size on the screen's tabs too. */
+@media (pointer: coarse) {
+    .cs-tabs button { min-height: var(--cs-hit); }
 }
 
 /* The parts size themselves from the slot they are placed in. */

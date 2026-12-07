@@ -7,6 +7,7 @@
 
 import { blocks } from "./blocks/index.ts";
 import { inspect, level, levelStyleTrims, levelTrim, renderCheck, targetRms } from "./check.ts";
+import { compactQuery, wireCompact } from "./compact.ts";
 import { ConsoleScreen } from "./console-screen.ts";
 import { wireDeck } from "./deck.ts";
 import { library } from "./library/index.ts";
@@ -109,7 +110,21 @@ let view: "library" | "workshop" = "library";
 // The workshop's tune, compiled at its style's trim.
 let workshopScore: Score | null = null;
 const workshop = new WorkshopControls(blocks, setRecipe);
-wireDeck(element("#ws-deck", HTMLElement));
+const deck = element("#ws-deck", HTMLElement);
+const chooseDeckPanel = wireDeck(deck);
+// The compact Workshop puts Roll all and the verdicts in the listening strip under the screen, and the
+// recipe, volume, remark, verdict export and shortcuts in the deck's More panel, which only it shows.
+wireCompact(matchMedia(compactQuery), [
+    [element("#workshop .cs-rollrow", HTMLElement), element("#workshop .cs-listening", HTMLElement)],
+    [element("#workshop .cs-marks", HTMLElement), element("#workshop .cs-listening", HTMLElement)],
+    [element("#workshop .cs-left", HTMLElement), element("#workshop .cs-more-recipe", HTMLElement)],
+    [element("#workshop .cs-remark", HTMLElement), element("#workshop .cs-more-mark", HTMLElement)],
+    [element("#ws-verdicts", HTMLElement), element("#workshop .cs-more-mark", HTMLElement)],
+    [element("#workshop .cs-keys", HTMLElement), element("#workshop .cs-more-keys", HTMLElement)],
+], compact =>
+{
+    if (!compact && deck.dataset.panel === "more") {chooseDeckPanel("style");}
+});
 const screen = new ConsoleScreen(element("#ws-roll", HTMLCanvasElement), element("#ws-counter", HTMLCanvasElement), element("#ws-frame", HTMLElement));
 
 /** The tune in hand: the one playing, else the one selected in the view on screen. */
