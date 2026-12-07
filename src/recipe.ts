@@ -156,7 +156,8 @@ export interface Blocks {
     trims: Readonly<Partial<Record<string, number>>>;
 }
 
-interface Token {
+/** A written token of a pattern or a melody: its term, its length in steps and its note marks. */
+export interface Token {
     body: string;
     length: number;
     /** The note marks after its length, as notation.ts reads them, e.g. "!" or "/1*"; empty for none. */
@@ -170,7 +171,8 @@ function find<T extends { id: string }>(list: readonly T[], id: string, what: st
     return found;
 }
 
-function tokens(bar: string, where: string): Token[]
+/** A bar of a pattern or a melody as its tokens; throws on a bad one. */
+export function tokens(bar: string, where: string): Token[]
 {
     return (bar.match(/\[[^\]]+\]\S*|\S+/g) ?? []).map(token =>
     {
@@ -181,37 +183,44 @@ function tokens(bar: string, where: string): Token[]
     });
 }
 
-// The octave marks after a term, as semitones.
-function octaves(marks: string): number
+/** The octave marks after a term ("'" up, "," down), as semitones. */
+export function octaves(marks: string): number
 {
     return 12 * ((marks.match(/'/g)?.length ?? 0) - (marks.match(/,/g)?.length ?? 0));
+}
+
+/** Chords written as a progression's are, bar by bar from key offset `key` (semitones above the tonic), each key change carried into the chords after it, and the key offset after the last bar; throws on a bad chord, a key change after the last bar or a bar with more than two chords. */
+export function chordBars(chords: string, mode: Mode, key: number, where: string): { bars: Chord[][]; key: number }
+{
+    const bars: Chord[][] = [];
+    let offset = key;
+    const written = chords.trim().split(/\s+/);
+    if (/^[+-]\d+$/.test(written.at(-1) ?? "")) {throw new Error(`${where} changes key after its last bar`);}
+    for (const bar of written)
+    {
+        if (/^[+-]\d+$/.test(bar))
+        {
+            offset += Number(bar);
+            continue;
+        }
+        bars.push(bar.split("-").map(numeral => parseChord(numeral, mode, offset)));
+    }
+    if (bars.some(bar => bar.length > 2)) {throw new Error(`${where}: a bar has more than two chords`);}
+    return { bars, key: offset };
 }
 
 /** A progression's chords, bar by bar, each key change carried into the chords after it; throws when it isn't 8 or 16 bars covered by its sections. */
 export function progressionBars(progression: Progression): Chord[][]
 {
     const where = `progression ${progression.id}`;
-    const bars: Chord[][] = [];
-    let key = 0;
-    const written = progression.chords.trim().split(/\s+/);
-    if (/^[+-]\d+$/.test(written.at(-1) ?? "")) {throw new Error(`${where} changes key after its last bar`);}
-    for (const bar of written)
-    {
-        if (/^[+-]\d+$/.test(bar))
-        {
-            key += Number(bar);
-            continue;
-        }
-        bars.push(bar.split("-").map(numeral => parseChord(numeral, progression.mode, key)));
-    }
+    const { bars } = chordBars(progression.chords, progression.mode, 0, where);
     if (bars.length !== 8 && bars.length !== 16) {throw new Error(`${where} has ${String(bars.length)} bars, wants 8 or 16`);}
-    if (bars.some(bar => bar.length > 2)) {throw new Error(`${where}: a bar has more than two chords`);}
     if (progression.sections.reduce((sum, section) => sum + section.bars, 0) !== bars.length) {throw new Error(`${where}: its sections don't cover its bars`);}
     return bars;
 }
 
 /** A track's voice-led chord so far ("V"), carried from bar to bar: its register, shape and last notes. */
-interface Leading {
+export interface Leading {
     register: readonly [number, number];
     shape: Voicing;
     notes: readonly number[] | null;
@@ -274,8 +283,8 @@ function pieces(at: number, length: number, half: number, split: boolean): (read
     return split && at < half && at + length > half ? [[at, half - at], [half, at + length - half]] : [[at, length]];
 }
 
-// One bar of a pattern over its one or two chords, or null when a note leaves the register; moves `leading` on only for a bar that fits.
-function patternBar(pattern: string, chords: readonly Chord[], tonic: number, part: PatternPart, stepsPerBar: number, leading: Leading): string | null
+/** One bar of a pattern over its one or two chords, or null when a note leaves the register; moves `leading` on only for a bar that fits. */
+export function patternBar(pattern: string, chords: readonly Chord[], tonic: number, part: PatternPart, stepsPerBar: number, leading: Leading): string | null
 {
     const trial = { ...leading, register: part.register, shape: part.voicing ?? "close" };
     const half = stepsPerBar / 2;
@@ -569,15 +578,21 @@ export function encodeRecipe(recipe: Recipe): string
     if ("seed" in recipe.melody && !(Number.isInteger(recipe.melody.seed) && recipe.melody.seed >= 0 && recipe.melody.seed <= maxSeed)) {throw new Error(`seed ${String(recipe.melody.seed)} is not a whole number from 0 to ${String(maxSeed)}`);}
     pitchClass(recipe.key.tonic);
     const melody = "written" in recipe.melody ? [`w${recipe.melody.written}`] : seedFields(recipe.melody);
-    return [version, `s${recipe.style}`, `p${recipe.progression}`, `k${recipe.key.tonic.replace("#", "s")}${modeLetters[recipe.key.mode]}`, `t${String(recipe.tempo)}`, ...melody].join(".");
+    return [version, `s${recipe.style}`, `p${recipe.progression}`, `k${keyField(recipe.key)}`, `t${String(recipe.tempo)}`, ...melody].join(".");
 }
 
-// The key a link's "k" field names, e.g. "csm" for C# minor.
-function decodeKey(field: string): Key
+/** A key as a link's "k" field writes it, e.g. "csm" for C# minor. */
+export function keyField(key: Key): string
+{
+    return `${key.tonic.replace("#", "s")}${modeLetters[key.mode]}`;
+}
+
+/** The key a link's "k" field names, e.g. "csm" for C# minor; throws on anything else. */
+export function decodeKey(field: string): Key
 {
     const [, tonic, accidental, letter] = /^([a-g])(s|b)?([Mmdx])$/.exec(field) ?? [];
     const mode = (Object.keys(modeLetters) as Mode[]).find(name => modeLetters[name] === letter);
-    if (tonic === undefined || mode === undefined) {throw new Error("a recipe link needs a key");}
+    if (tonic === undefined || mode === undefined) {throw new Error("a link needs a key");}
     return { tonic: `${tonic}${accidental === "s" ? "#" : accidental ?? ""}`, mode };
 }
 

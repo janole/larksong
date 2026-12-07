@@ -17,12 +17,16 @@ const tickMs = 100;
 const switchMargin = 0.1;
 // Room and echo sends ring on this long after a stop before the score's nodes are let go.
 const tailSeconds = 6;
+// A song that plays once stops this long after its last bar, so its last notes sound out first.
+const songEnd = 1.5;
 
 /** A score sounding on a context: call `schedule` with an audio time to place every note up to it. */
 export interface Playing {
     score: Score;
     /** The audio time of step 0, which may lie in the past for a score that takes over at a later step. */
     start: number;
+    /** How many passes of the score it plays: Infinity for a loop, 1 for a song played once. */
+    passes: number;
     schedule(until: number): void;
     /** Fades the notes out and lets the room and the echo ring out: at once, or just before audio time `at`, so no note from `at` on sounds. */
     stop(at?: number): void;
@@ -132,8 +136,8 @@ function noteShape(track: Track, event: NoteEvent, time: number, seconds: number
     return Object.keys(shape).length > 0 ? shape : undefined;
 }
 
-/** Starts a score on a context into `destination` with step 0 at audio time `start`, playing from step `from` on; nothing sounds until `schedule` is called. */
-export function startScore(context: BaseAudioContext, score: Score, destination: AudioNode, start: number, from = 0): Playing
+/** Starts a score on a context into `destination` with step 0 at audio time `start`, playing from step `from` on for `passes` passes (endless by default); nothing sounds until `schedule` is called. */
+export function startScore(context: BaseAudioContext, score: Score, destination: AudioNode, start: number, from = 0, passes = Infinity): Playing
 {
     const { events, loopSteps } = compileScore(score);
     const gain = (value: number, to: AudioNode): GainNode =>
@@ -222,15 +226,16 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
     let laid = -1;
     let stopAt = Infinity;
     let stopped = false;
-    return {
+    const playing: Playing = {
         score,
         start,
+        passes,
         schedule(until)
         {
             for (;;)
             {
                 const event = events[index];
-                if (!event) {return;}
+                if (!event || loop >= playing.passes) {return;}
                 const k = loop * loopSteps + event.step;
                 const time = start + stepOffset(score, k);
                 if (time > until || time >= stopAt) {return;}
@@ -277,6 +282,13 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
             setTimeout(() => { bus.disconnect(); }, (end - now + tailSeconds) * 1000);
         },
     };
+    return playing;
+}
+
+/** Seconds one pass of a score lasts. */
+export function passSeconds(score: Score): number
+{
+    return stepOffset(score, score.bars * score.stepsPerBar);
 }
 
 /** Plays one score at a time on a live AudioContext, made on the first play (browsers want a click first). */
@@ -292,6 +304,9 @@ export class Player
     private switchAt = 0;
     private timer = 0;
     private volume = 1;
+    private songLoop = false;
+    /** Called when a song that plays once has ended and stopped. */
+    onEnd: (() => void) | null = null;
     private meters: AnalyserNode[] = [];
     private readonly samples = new Float32Array(1024);
 
@@ -328,7 +343,7 @@ export class Player
         const context = this.context;
         void context.resume();
         this.stop();
-        const playing = startScore(context, score, this.master, context.currentTime + 0.12);
+        const playing = startScore(context, score, this.master, context.currentTime + 0.12, 0, score.sections && !this.songLoop ? 1 : Infinity);
         playing.schedule(context.currentTime + lookAhead);
         this.playing = playing;
         this.playingSource = source;
@@ -355,7 +370,7 @@ export class Player
         }
         // A score still waiting for its bar never sounds: it is muted before its first note.
         current.stop(at);
-        const next = startScore(context, score, this.master, current.start, barStepAfter(current.score, current.start, at));
+        const next = startScore(context, score, this.master, current.start, barStepAfter(current.score, current.start, at), current.passes);
         next.schedule(now + lookAhead);
         this.playing = next;
         this.playingSource = source;
@@ -377,6 +392,28 @@ export class Player
         this.leaving = this.leaving.filter(entry => entry.until > context.currentTime);
         for (const entry of this.leaving) {entry.playing.schedule(Math.min(until, entry.until));}
         this.playing?.schedule(until);
+        const playing = this.playing;
+        if (playing && context.currentTime > playing.start + playing.passes * passSeconds(playing.score) + songEnd)
+        {
+            this.stop();
+            this.onEnd?.();
+        }
+    }
+
+    /** True when a song plays round and round instead of once. */
+    get loopsSongs(): boolean
+    {
+        return this.songLoop;
+    }
+
+    /** Lets a song play round and round, or once; a song playing keeps going, and with the loop off stops after the pass it is in. */
+    setSongLoop(on: boolean): void
+    {
+        this.songLoop = on;
+        const playing = this.playing;
+        if (!playing?.score.sections || !this.context) {return;}
+        const pass = Math.floor(Math.max(0, this.context.currentTime - playing.start) / passSeconds(playing.score));
+        playing.passes = on ? Infinity : pass + 1;
     }
 
     /** Stops the score now playing; its room and echo ring out. */
@@ -417,6 +454,8 @@ export class Player
         const { score, start } = this.playing;
         const since = Math.max(0, this.context.currentTime - start);
         const loop = score.bars * score.stepsPerBar * score.stepSeconds;
+        // A song played once holds at its end while its last notes sound out.
+        if (since >= this.playing.passes * loop) {return 1 - 1e-9;}
         return (since % loop) / loop;
     }
 

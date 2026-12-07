@@ -2,7 +2,8 @@
 // pitched part from the skin, the melody brightest and on top, faint bar lines, the drums as ticks
 // along the bottom), the bar now sounding lit softly with a playhead through it, and beneath it a
 // dot-matrix strip with the tune's meter, tempo and key and the time, beside a small counter of the
-// bar now sounding.
+// bar now sounding. A song shows its section and the bar within it instead, and its roll, too long
+// for one screen, scrolls with the playhead.
 
 import { Dots, textWidth } from "./dots.ts";
 import type { CompiledScore } from "./notation.ts";
@@ -10,8 +11,13 @@ import { compileScore } from "./notation.ts";
 import type { RollColours } from "./roll.ts";
 import { paintRoll } from "./roll.ts";
 import type { Score } from "./score.ts";
+import { sectionAt } from "./song.ts";
 
 const stripRows = 9;
+// The bars a song's roll shows at once; it scrolls to keep the playhead a third of the way in.
+const songWindow = 12;
+// Browsers refuse canvases much wider than this; a longer song shows more bars at once.
+const maxRollWidth = 16_384;
 
 function clock(seconds: number): string
 {
@@ -72,7 +78,7 @@ export class ConsoleScreen
     paint(progress: number | null, force = false): void
     {
         this.progress = progress;
-        const column = progress === null ? -1 : Math.floor(progress * this.width);
+        const column = progress === null ? -1 : Math.floor(progress * this.rollWidth() / this.ratio);
         const bar = progress === null || !this.score ? -1 : Math.floor(progress * this.score.bars);
         if (force || column !== this.column) {this.paintScreen(column, bar);}
         if (force || bar !== this.bar) {this.paintCounter(bar);}
@@ -95,8 +101,7 @@ export class ConsoleScreen
         this.canvas.style.height = `${String(height)}px`;
         this.canvas.width = Math.round(width * ratio);
         this.canvas.height = Math.round(height * ratio);
-        this.base.width = this.canvas.width;
-        this.base.height = this.canvas.height;
+        this.sizeBase();
         this.dot = width >= 520 ? 4 : 3;
         this.strip.resize(Math.floor(width / this.dot), stripRows, this.dot);
         this.repaint();
@@ -112,6 +117,27 @@ export class ConsoleScreen
         }, { once: true });
     }
 
+    // The whole roll's width in device pixels: the canvas's, or wider for a song longer than the window, within what a canvas may hold.
+    private rollWidth(): number
+    {
+        const bars = this.score?.sections ? this.score.bars : 0;
+        return Math.max(1, Math.min(maxRollWidth, Math.round(this.canvas.width * Math.max(1, bars / songWindow))));
+    }
+
+    private sizeBase(): void
+    {
+        this.base.width = this.rollWidth();
+        this.base.height = this.canvas.height;
+    }
+
+    // How far the roll is scrolled, in device pixels, with the playhead at `column` (CSS pixels into the whole roll, -1 when stopped).
+    private scroll(column: number): number
+    {
+        const extra = this.rollWidth() - this.canvas.width;
+        if (extra <= 0 || column < 0) {return 0;}
+        return Math.round(Math.min(extra, Math.max(0, column * this.ratio - this.canvas.width / 3)));
+    }
+
     // The roll's height in device pixels: the canvas above the strip and a dot's gap.
     private rollHeight(): number
     {
@@ -122,8 +148,10 @@ export class ConsoleScreen
     private paintBase(): void
     {
         const { score, compiled } = this;
+        if (this.width <= 0) {return;}
+        this.sizeBase();
         const g = this.base.getContext("2d");
-        if (this.width <= 0 || !g) {return;}
+        if (!g) {return;}
         g.clearRect(0, 0, this.base.width, this.base.height);
         const colours = this.colours();
         const d = this.strip;
@@ -131,9 +159,9 @@ export class ConsoleScreen
         if (!score || !compiled || !score.tracks.some(track => "line" in track)) {d.text("NO TUNE", 1, 1, 2);}
         else
         {
-            paintRoll(g, score, compiled, { width: this.canvas.width, height: this.rollHeight(), ratio: this.ratio }, colours, true);
-            const facts = `${score.meter} ${String(score.tempo)} BPM ${score.key}`;
-            if (textWidth(facts) <= d.width - textWidth("00:00/00:00") - 6) {d.text(facts, 1, 1, 2);}
+            paintRoll(g, score, compiled, { width: this.base.width, height: this.rollHeight(), ratio: this.ratio }, colours, true);
+            // A song writes its facts, or its section while it plays, with the time.
+            if (!score.sections) {this.facts(`${score.meter} ${String(score.tempo)} BPM ${score.key}`, 2);}
         }
         d.keep();
     }
@@ -145,22 +173,29 @@ export class ConsoleScreen
         const score = this.score;
         if (this.width <= 0 || !g) {return;}
         g.clearRect(0, 0, this.canvas.width, this.canvas.height);
-        g.drawImage(this.base, 0, 0);
+        const offset = this.scroll(column);
+        g.drawImage(this.base, -offset, 0);
         const d = this.strip;
         d.restore();
         if (score && this.compiled)
         {
             const rollHeight = this.rollHeight();
+            const width = this.base.width;
             if (column >= 0)
             {
-                const left = Math.round(bar / score.bars * this.canvas.width);
+                const left = Math.round(bar / score.bars * width) - offset;
                 g.fillStyle = this.marks.bar;
-                g.fillRect(left, 0, Math.round((bar + 1) / score.bars * this.canvas.width) - left, rollHeight);
+                g.fillRect(left, 0, Math.round((bar + 1) / score.bars * width) - offset - left, rollHeight);
                 g.fillStyle = this.marks.head;
                 g.shadowColor = this.marks.glow;
                 g.shadowBlur = 3 * this.ratio;
-                g.fillRect(Math.round(column * this.ratio), 0, Math.max(1, Math.round(this.ratio)), rollHeight);
+                g.fillRect(Math.round(column * this.ratio) - offset, 0, Math.max(1, Math.round(this.ratio)), rollHeight);
                 g.shadowBlur = 0;
+            }
+            if (score.sections)
+            {
+                const at = column >= 0 ? sectionAt(score, bar) : null;
+                this.facts(at ? at.section.name.toUpperCase() : `${score.meter} ${String(score.tempo)} BPM ${score.key}`, at ? 3 : 2);
             }
             const loop = score.bars * score.stepsPerBar * score.stepSeconds;
             const time = `${clock(this.progress === null ? 0 : this.progress * loop)}/${clock(loop)}`;
@@ -170,6 +205,13 @@ export class ConsoleScreen
         const stripWidth = d.width * this.dot * this.ratio;
         const stripHeight = stripRows * this.dot * this.ratio;
         g.drawImage(this.stripCanvas, Math.round((this.canvas.width - stripWidth) / 2), this.canvas.height - Math.round(stripHeight), Math.round(stripWidth), Math.round(stripHeight));
+    }
+
+    // Writes text at the strip's left, where it leaves room for the time.
+    private facts(text: string, level: number): void
+    {
+        const d = this.strip;
+        if (textWidth(text) <= d.width - textWidth("00:00/00:00") - 6) {d.text(text, 1, 1, level);}
     }
 
     // The roll's colours from the skin's screen tokens, keeping the lit bar's and the playhead's for `paintScreen`.
@@ -185,8 +227,11 @@ export class ConsoleScreen
     {
         const d = this.counter;
         d.clear();
-        const bars = this.score?.bars ?? 0;
-        d.text(`${String(Math.max(1, bar + 1)).padStart(2, "0")}/${String(bars).padStart(2, "0")}`, 0, 1, bar < 0 ? 2 : 3);
+        // A song counts the bars of the section it is in.
+        const at = this.score && bar >= 0 ? sectionAt(this.score, bar) : null;
+        const bars = at?.section.bars ?? this.score?.sections?.[0]?.bars ?? this.score?.bars ?? 0;
+        const now = at ? at.bar : bar;
+        d.text(`${String(Math.max(1, now + 1)).padStart(2, "0")}/${String(bars).padStart(2, "0")}`, 0, 1, bar < 0 ? 2 : 3);
         d.render();
     }
 }

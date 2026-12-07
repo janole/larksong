@@ -14,7 +14,8 @@ import { stepOffset } from "./player.ts";
 import type { Progression, Recipe, WrittenMelody } from "./recipe.ts";
 import { compile, progressionBars } from "./recipe.ts";
 import { levels, renderScore } from "./render.ts";
-import type { AnalogInstrument, FmInstrument, Instrument, Score, SidInstrument, Track, WidthSweep } from "./score.ts";
+import type { AnalogInstrument, FmInstrument, Instrument, Score, ScoreSection, SidInstrument, Track, WidthSweep } from "./score.ts";
+import { loudestSection, sectionScore } from "./song.ts";
 import { ranges } from "./voices.ts";
 
 /** The RMS every library tune is trimmed to. */
@@ -191,17 +192,32 @@ export async function inspect(score: Score): Promise<TuneReport>
     return { ...report, difference: buffer ? difference(buffer, await renderScore(score)) : Infinity };
 }
 
-/** The trim that renders a score at `target` RMS, found in a few renders since the limiter bends the scale near the top. */
-export async function levelTrim(score: Score, target = targetRms): Promise<number>
+/** The trim that renders a score at `target` RMS, found in up to `rounds` renders since the limiter bends the scale near the top. */
+export async function levelTrim(score: Score, target = targetRms, rounds = 6): Promise<number>
 {
     let trim = score.trim;
-    for (let round = 0; round < 6; round++)
+    for (let round = 0; round < rounds; round++)
     {
         const { rms } = levels(await renderScore({ ...score, trim }));
         if (Math.abs(rms / target - 1) < 0.0005) {break;}
         trim *= target / rms;
     }
     return trim;
+}
+
+// Renders a song's loudest section takes to level it: each after the first corrects the trim
+// the one before measured, so three come within about a percent of the target.
+const songRounds = 3;
+
+/** Levels a song before it plays: the trim that brings its loudest section (by energy, normally the last chorus) to the target RMS, rendered offline on its own, with the section and the seconds it took. */
+export async function levelSong(score: Score): Promise<{ trim: number; section: ScoreSection; seconds: number }>
+{
+    const began = performance.now();
+    const index = loudestSection(score);
+    const section = score.sections?.[index];
+    if (!section) {throw new Error(`${score.name} is no song`);}
+    const trim = await levelTrim(sectionScore(score, index), targetRms, songRounds);
+    return { trim, section, seconds: (performance.now() - began) / 1000 };
 }
 
 /** Where two scores differ in timing, mix, instruments or notes, as messages; empty when they play the same. Names, blurbs and trims are not compared. `allowed` names, by track name, the bars whose notes are known to differ: those must differ, and nothing else may. */

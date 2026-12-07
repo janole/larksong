@@ -6,13 +6,14 @@
 // stand-in melody and with generated ones), the melody generator's rules hold over many seeds, on
 // every motif too, which must mostly come out as written, the
 // workshop's dice keep what is locked and always make a recipe that compiles, the verdict
-// export reads back as written, and the chords, the note marks and lanes, and the production effects hold (see check-chords.ts, check-expression.ts and check-production.ts). Levels need a render, a manual step: see renderCheck in check.ts.
+// export reads back as written, and the chords, the note marks and lanes, the production effects, the 1980s voices and the written test song hold (see check-chords.ts, check-expression.ts, check-production.ts, check-voices.ts and check-song.ts). Levels need a render, a manual step: see renderCheck in check.ts.
 
 import { blocks, references } from "./blocks/index.ts";
 import { differences, guideMelody, instrumentProblems, keyVariants, machineTunes, outOfRange, pairings } from "./check.ts";
 import { chordProblems } from "./check-chords.ts";
 import { expressionCheck } from "./check-expression.ts";
 import { productionCheck } from "./check-production.ts";
+import { songCheck } from "./check-song.ts";
 import { voicesCheck } from "./check-voices.ts";
 import type { Chord, Meter, Mode } from "./harmony.ts";
 import { degreeOffset, meters, modes } from "./harmony.ts";
@@ -755,6 +756,8 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     failures.push(...production.problems);
     const voices = voicesCheck();
     failures.push(...voices.problems);
+    const song = songCheck();
+    failures.push(...song.problems);
     const motifs = inspectMotifs(motifSeeds);
     failures.push(...motifs.problems.map(problem => `motif: ${problem}`));
     const byFidelity = [...motifs.fidelity].sort((a, b) => a.notes - b.notes);
@@ -773,6 +776,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         expression.line,
         production.line,
         voices.line,
+        song.line,
         `${String(blocks.motifs.length)} motifs, ${String(motifs.melodies)} melodies on them (${String(motifSeeds)} seeds per motif, style in its meter and progression) keep the generator's rules; notes of the motif's first bar kept as written (and whole first bars), least faithful first:`,
         `  ${byFidelity.map(entry => `${entry.id} ${(entry.notes * 100).toFixed(0)} % (whole ${(entry.whole * 100).toFixed(0)} %)`).join(", ")}`,
     ];
