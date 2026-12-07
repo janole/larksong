@@ -21,13 +21,13 @@ import { sequence } from "./random.ts";
 import type { LineTrack, Score, Track } from "./score.ts";
 
 /** A version of the melody generator: a seeded recipe names the one it was rolled with, and every version keeps making the notes it made. */
-export type Generator = 1 | 2;
+export type Generator = 1 | 2 | 3;
 
 /** The generators, oldest first. */
-export const generators: readonly Generator[] = [1, 2];
+export const generators: readonly Generator[] = [1, 2, 3];
 
 /** The generator new rolls use. */
-export const currentGenerator: Generator = 2;
+export const currentGenerator: Generator = 3;
 
 /** A melody: a written melody's id, or the seed (0 to 2³² − 1), density and generator version that make one, with the motif it develops, if any (generator 2 on). */
 export type Melody = { written: string } | { seed: number; density: Density; generator: Generator; motif?: string };
@@ -421,7 +421,7 @@ function seededLead(melody: { seed: number; density: Density; generator: Generat
     const motif = melody.motif === undefined ? undefined : find(blocks.motifs, melody.motif, "motif");
     if (motif && generator === 1) {throw new Error(`generator 1 takes no motif, not ${motif.id}`);}
     if (motif && motif.meter !== style.meter) {throw new Error(`motif ${motif.id} is in ${motif.meter}, style ${style.id} in ${style.meter}`);}
-    const request = { bars, tonic, mode: progression.mode, meter: style.meter, range: style.lead.range, density, cells: style.cells, seed, ...motif ? { motif: parseMotif(motif.line, motif.meter) } : {} };
+    const request = { bars, tonic, mode: progression.mode, meter: style.meter, range: style.lead.range, density, cells: style.cells, seed, ...motif ? { motif: parseMotif(motif.line, motif.meter) } : {}, ...generator >= 3 ? { avoidCrossRelations: true } : {} };
     const lead = rolledTrack(style.lead, generator === 1 ? generateMelodyV1(request) : generateMelody(request));
     return { lead, about: `a ${density} melody rolled from seed ${seed.toString(36)} by generator ${String(generator)}${motif ? ` on the motif ${motif.name} (${motif.character})` : ""}` };
 }

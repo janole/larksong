@@ -1,4 +1,4 @@
-// Generator 2: a melody from a seed, by rules. The seed picks a form (A A′ B A″, AABA, ABAC, or
+// Generators 2 and 3: a melody from a seed, by rules (generator 3 adds one, about cross relations, below). The seed picks a form (A A′ B A″, AABA, ABAC, or
 // call and response over sixteen bars; A A″, AA, AB or call and response over eight) and a character
 // for the tune: how wide it ranges, how readily it leaps, how often it repeats a note. Each form
 // gives every bar of its four-bar phrases a role: a statement in the phrase's rhythm cell, a bar
@@ -9,7 +9,9 @@
 // Strong beats take chord tones; a weak note that is not a chord tone is reached and left by step;
 // over a chord with a tone outside the mode (V in minor), weak notes take the chord's tone, not the
 // mode's; a leap of a fourth or more (up to an octave) turns back by step; each phrase has one
-// highest note, in any of its first three bars. The same request gives the same notes everywhere.
+// highest note, in any of its first three bars. From generator 3 on, two neighbouring notes never
+// step by a semitone between a degree's natural and altered forms (B♭ to B♮ into V in D minor), a
+// cross relation; generator 2 keeps its notes. The same request gives the same notes everywhere.
 //
 // Pitches are found phrase by phrase: a pass back from the cadence marks which notes can still lead
 // to a phrase that keeps every rule, and a pass forward takes, note by note, the one nearest a
@@ -64,6 +66,8 @@ export interface MelodyRequest {
     cells: RhythmCells;
     seed: number;
     motif?: MotifBars;
+    /** Generator 3 on: no semitone step between a degree's natural and altered forms. */
+    avoidCrossRelations?: boolean;
 }
 
 /** How a bar comes from its phrase's first: played again over its own chord, or developed. */
@@ -520,7 +524,19 @@ function follows(phrase: Phrase, before: Slot | null, from: number, leapt: numbe
     if (size > widest) {return false;}
     if (leapt !== 0 && !(isStep(step) && Math.sign(step) === -leapt)) {return false;}
     if (!slot.afterRest && (passing(slot, to, tonic) && size > 2 || before !== null && passing(before, from, tonic) && size > (phrase.escape ? 4 : 2))) {return false;}
+    if (phrase.context.request.avoidCrossRelations === true && isCrossRelation(from, to, tonic, phrase.context.request.mode)) {return false;}
     return !((slot.cadence || slot.half || slot.pickup) && size >= leap);
+}
+
+/** Whether two notes are a semitone apart as the natural and altered forms of one degree of the mode (B♭ and B♮ in D minor, the raised sixth over V), a cross relation; a note outside the mode is a raised degree where the note below is in the mode, else a lowered one. */
+export function isCrossRelation(from: number, to: number, tonic: number, mode: Mode): boolean
+{
+    if (Math.abs(to - from) !== 1) {return false;}
+    const scale = modes[mode];
+    const [inside, outside] = [above(from, tonic), above(to, tonic)].sort((a, b) => Number(scale.includes(b)) - Number(scale.includes(a)));
+    if (inside === undefined || outside === undefined || !scale.includes(inside) || scale.includes(outside)) {return false;}
+    const natural = scale.includes((outside + 11) % 12) ? (outside + 11) % 12 : (outside + 1) % 12;
+    return natural === inside;
 }
 
 // A weak note that is not a tone of its chord, which moves by step.
