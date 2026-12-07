@@ -4,21 +4,23 @@
 // Patterns and melodies are written in the bar notation of notation.ts, with chord or scale terms
 // in place of note names. A style's pattern term is "R" (the chord's root), "B" (its bass note,
 // the root unless the chord is inverted), "3" or "5" (its third or fifth above the root), "C" (the
-// whole chord, each tone in the octave from the track's lowest note), "C1" to "C3" (the first to
-// third note of that chord, counting up), "_" for a rest, or terms in brackets sounding together,
-// as "[R 5]". A melody's term is a scale degree from 1 to 7, with "#" or "b" in front for a note
+// whole chord, each tone and tension in the octave from the track's lowest note), "C1" to "C5" (the
+// first to fifth note of that chord, counting up), "V" (the whole chord voice-led from the track's
+// chord before, see voicing.ts), "_" for a rest, or terms in brackets sounding together, as "[R 5]". A melody's term is a scale degree from 1 to 7, with "#" or "b" in front for a note
 // outside the mode. Each "'" after a term lifts it an octave and each "," lowers it.
 //
 // A seeded melody by generator 2 may name a hand-written motif, which the generator takes as its
 // first phrase's statement and develops; the recipe and its link say which, or that there was none.
 
 import type { Chord, Key, Meter, Mode } from "./harmony.ts";
-import { degreeOffset, keyName, meters, noteName, parseChord, pitchClass } from "./harmony.ts";
+import { chordMembers, degreeOffset, keyName, meters, noteName, parseChord, pitchClass } from "./harmony.ts";
 import type { Density, MelodyNote, RhythmCells } from "./melody.ts";
 import { densities, generateMelody, parseMotif } from "./melody.ts";
 import { generateMelodyV1 } from "./melody-1.ts";
 import { sequence } from "./random.ts";
 import type { LineTrack, Score, Track } from "./score.ts";
+import type { Voicing } from "./voicing.ts";
+import { leadVoices } from "./voicing.ts";
 
 /** A version of the melody generator: a seeded recipe names the one it was rolled with, and every version keeps making the notes it made. */
 export type Generator = 1 | 2 | 3;
@@ -41,12 +43,12 @@ export interface Recipe {
     melody: Melody;
 }
 
-/** A chord progression in a mode, in any key: one roman numeral per bar, or two joined by "-" for half a bar each. */
+/** A chord progression in a mode, in any key: one chord per bar, or two joined by "-" for half a bar each (see parseChord in harmony.ts); a "+2" or "-1" between bars changes key by that many semitones from the next bar on. */
 export interface Progression {
     id: string;
     name: string;
     mode: Mode;
-    /** The bars, split by spaces, e.g. "i VII i v". Eight or sixteen of them. */
+    /** The bars, split by spaces, e.g. "i VII i v" or "I vi IVadd9 V7sus4 +2 I vi IV/V V". Eight or sixteen of them. */
     chords: string;
     /** The A and B sections in order, which together cover every bar. */
     sections: readonly { name: "A" | "B"; bars: number }[];
@@ -61,6 +63,8 @@ export type TrackMix = Omit<LineTrack, "line">;
 export interface PatternPart extends TrackMix {
     /** The lowest and highest note: a root is the lowest of its pitch class from the first. */
     register: readonly [number, number];
+    /** The shape of a voice-led chord ("V"); close by default. */
+    voicing?: Voicing;
     /** One bar each, tried in order: a bar takes the first whose notes all fit the register. */
     patterns: readonly string[];
     /** Patterns for a bar that changes chord halfway, in place of `patterns`; `patterns` by default. */
@@ -178,34 +182,61 @@ function octaves(marks: string): number
     return 12 * ((marks.match(/'/g)?.length ?? 0) - (marks.match(/,/g)?.length ?? 0));
 }
 
-/** A progression's chords, bar by bar; throws when it isn't 8 or 16 bars covered by its sections. */
+/** A progression's chords, bar by bar, each key change carried into the chords after it; throws when it isn't 8 or 16 bars covered by its sections. */
 export function progressionBars(progression: Progression): Chord[][]
 {
-    const bars = progression.chords.trim().split(/\s+/).map(bar => bar.split("-").map(numeral => parseChord(numeral, progression.mode)));
     const where = `progression ${progression.id}`;
+    const bars: Chord[][] = [];
+    let key = 0;
+    const written = progression.chords.trim().split(/\s+/);
+    if (/^[+-]\d+$/.test(written.at(-1) ?? "")) {throw new Error(`${where} changes key after its last bar`);}
+    for (const bar of written)
+    {
+        if (/^[+-]\d+$/.test(bar))
+        {
+            key += Number(bar);
+            continue;
+        }
+        bars.push(bar.split("-").map(numeral => parseChord(numeral, progression.mode, key)));
+    }
     if (bars.length !== 8 && bars.length !== 16) {throw new Error(`${where} has ${String(bars.length)} bars, wants 8 or 16`);}
     if (bars.some(bar => bar.length > 2)) {throw new Error(`${where}: a bar has more than two chords`);}
     if (progression.sections.reduce((sum, section) => sum + section.bars, 0) !== bars.length) {throw new Error(`${where}: its sections don't cover its bars`);}
     return bars;
 }
 
-// The notes of one pattern term over a chord, or null for a rest.
-function voice(body: string, chord: Chord, tonic: number, low: number, where: string): number[] | null
+/** A track's voice-led chord so far ("V"), carried from bar to bar: its register, shape and last notes. */
+interface Leading {
+    register: readonly [number, number];
+    shape: Voicing;
+    notes: readonly number[] | null;
+}
+
+// The notes of one pattern term over a chord, or null for a rest; a "V" moves `leading` on.
+function voice(body: string, chord: Chord, tonic: number, leading: Leading, where: string): number[] | null
 {
+    const low = leading.register[0];
     if (body.startsWith("[") && body.endsWith("]"))
     {
-        const notes = body.slice(1, -1).trim().split(/\s+/).flatMap(term => voice(term, chord, tonic, low, where) ?? []);
+        const notes = body.slice(1, -1).trim().split(/\s+/).flatMap(term => voice(term, chord, tonic, leading, where) ?? []);
         if (notes.length === 0) {throw new Error(`${where}: "${body}" sounds no note`);}
         return [...new Set(notes)].sort((a, b) => a - b);
     }
-    const [, term, marks] = /^(C[1-3]?|[RB35_])([',]*)$/.exec(body) ?? [];
+    const [, term, marks] = /^(C[1-5]?|[RB35V_])([',]*)$/.exec(body) ?? [];
     if (term === undefined || marks === undefined) {throw new Error(`${where}: bad pattern term "${body}"`);}
     if (term === "_") {return null;}
     const lowest = (pc: number): number => low + ((pc - low) % 12 + 12) % 12;
     const shift = octaves(marks);
+    const members = chordMembers(chord);
+    const pitchClasses = [...members.tones, ...members.tensions].map(pc => pc + tonic);
+    if (term === "V")
+    {
+        leading.notes = leadVoices(pitchClasses, leading.register, leading.shape, leading.notes);
+        return leading.notes.map(note => note + shift);
+    }
     if (term.startsWith("C"))
     {
-        const close = [chord.root, chord.root + chord.third, chord.root + chord.fifth].map(tone => lowest(tonic + tone) + shift).sort((a, b) => a - b);
+        const close = [...new Set(pitchClasses.map(pc => lowest(pc) + shift))].sort((a, b) => a - b);
         if (term === "C") {return close;}
         const nth = close[Number(term.slice(1)) - 1];
         if (nth === undefined) {throw new Error(`${where}: bad pattern term "${body}"`);}
@@ -228,9 +259,10 @@ function pieces(at: number, length: number, half: number, split: boolean): (read
     return split && at < half && at + length > half ? [[at, half - at], [half, at + length - half]] : [[at, length]];
 }
 
-// One bar of a pattern over its one or two chords, or null when a note leaves the register.
-function patternBar(pattern: string, chords: readonly Chord[], tonic: number, part: PatternPart, stepsPerBar: number): string | null
+// One bar of a pattern over its one or two chords, or null when a note leaves the register; moves `leading` on only for a bar that fits.
+function patternBar(pattern: string, chords: readonly Chord[], tonic: number, part: PatternPart, stepsPerBar: number, leading: Leading): string | null
 {
+    const trial = { ...leading, register: part.register, shape: part.voicing ?? "close" };
     const half = stepsPerBar / 2;
     const where = `${part.name}: pattern "${pattern}"`;
     const out: string[] = [];
@@ -241,13 +273,14 @@ function patternBar(pattern: string, chords: readonly Chord[], tonic: number, pa
         {
             const chord = chords[start >= half ? chords.length - 1 : 0];
             if (!chord) {throw new Error(`${where}: a bar has no chord`);}
-            const notes = voice(token.body, chord, tonic, part.register[0], where);
+            const notes = voice(token.body, chord, tonic, trial, where);
             if (notes?.some(note => note > part.register[1])) {return null;}
             out.push(written(notes, length));
         }
         at += token.length;
     }
     if (at !== stepsPerBar) {throw new Error(`${where} has ${String(at)} steps, wants ${String(stepsPerBar)}`);}
+    Object.assign(leading, trial);
     return out.join(" ");
 }
 
@@ -272,7 +305,8 @@ function barSections(progression: Progression): ("A" | "B")[]
 
 function patternTrack(parts: Readonly<Record<"A" | "B", PatternPart>>, sections: readonly ("A" | "B")[], bars: readonly Chord[][], ends: ReadonlyMap<number, "A" | "B">, tonic: number, stepsPerBar: number): LineTrack
 {
-    const { register: _register, patterns: _patterns, split: _split, ends: _ends, ...mix } = parts.A;
+    const { register: _register, voicing: _voicing, patterns: _patterns, split: _split, ends: _ends, ...mix } = parts.A;
+    const leading: Leading = { register: parts.A.register, shape: parts.A.voicing ?? "close", notes: null };
     const line = bars.map((chords, b) =>
     {
         const part = parts[sections[b] ?? "A"];
@@ -280,7 +314,7 @@ function patternTrack(parts: Readonly<Record<"A" | "B", PatternPart>>, sections:
         const choices = (section === undefined ? undefined : part.ends?.[section]) ?? (chords.length === 2 ? part.split : undefined) ?? part.patterns;
         for (const pattern of choices)
         {
-            const bar = patternBar(pattern, chords, tonic, part, stepsPerBar);
+            const bar = patternBar(pattern, chords, tonic, part, stepsPerBar, leading);
             if (bar !== null) {return bar;}
         }
         throw new Error(`${part.name}: no pattern fits the register in bar ${String(b + 1)}`);

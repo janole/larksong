@@ -14,7 +14,9 @@ about a minute: every library tune, reference recipe and pairing of style
 and progression compiles in range, links round-trip, references reproduce
 their library tunes, no trim names a tune or style that's gone, the melody
 generator's rules hold over 40 seeds per style and progression, and the
-workshop's dice keep their locks and make recipes that compile.
+workshop's dice keep their locks and make recipes that compile, every chord
+symbol parses, voice leading keeps every voice within a fifth, and every
+loop compiles to the same events as before.
 
 **No browser tests, for now.** Larksong is private and has one listener, so
 nothing in the gate or CI opens a browser, and agents don't start one either:
