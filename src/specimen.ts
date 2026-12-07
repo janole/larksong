@@ -1,6 +1,7 @@
 // The LS-80 specimen (`#specimen`): every key family in every state it takes, the lamps, faders,
-// fields and glass, and the self-sizing parts placed in slots of a few widths, under a switch for
-// the text size. It shows the system and is wired to nothing; it is the page for checking it by eye.
+// fields and glass, the self-sizing parts placed in slots of a few widths, and a panel with its own
+// accent, under switches for the skin and the text size. It shows the system and is wired to nothing;
+// it is the page for checking it by eye.
 
 import { blocks } from "./blocks/index.ts";
 import { styleIcon } from "./style-icons.ts";
@@ -27,6 +28,7 @@ const nextIcon = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 4
 const diceIcon = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"2.5\" y=\"2.5\" width=\"19\" height=\"19\" rx=\"4\"/><g class=\"h\"><circle cx=\"7.6\" cy=\"7.6\" r=\"1.9\"/><circle cx=\"16.4\" cy=\"7.6\" r=\"1.9\"/><circle cx=\"12\" cy=\"12\" r=\"1.9\"/><circle cx=\"7.6\" cy=\"16.4\" r=\"1.9\"/><circle cx=\"16.4\" cy=\"16.4\" r=\"1.9\"/></g></svg>";
 
 const textSizes = [100, 125, 150, 200];
+const skins: readonly { name: string; className: string }[] = [{ name: "LS-80", className: "" }, { name: "Dark", className: "cs-skin-dark" }];
 const slotWidths = [12, 21, 34];
 
 function html<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, inner = ""): HTMLElementTagNameMap[K]
@@ -274,6 +276,58 @@ function textSize(): HTMLElement
     return panel;
 }
 
+// The keys, LEDs, field and readout that follow the accent, as one panel.
+function accentPanel(title: string, className: string): HTMLElement
+{
+    const panel = html("div", `sp-slot ${className}`.trim());
+    panel.append(html("span", "cs-silk sp-title", title));
+    const marks = html("div", "cs-bank cs-marks");
+    marks.append(verdictKey("Keep", true), verdictKey("Maybe", false), lockKey(true));
+    const styleBank = html("div", "cs-bank cs-styles");
+    styleBank.append(styleKey(0, true), styleKey(1, false), styleKey(2, false));
+    const transport = html("div", "cs-transport");
+    transport.append(playKey(true));
+    const fields = html("div", "sp-wrap sp-fields");
+    fields.append(field("Focused", "k3x9a", "focused"));
+    const sliders = html("div", "cs-sliders cs-slot");
+    sliders.append(slider("Tempo", 0.4, "112 BPM"));
+    panel.append(marks, styleBank, transport, fields, sliders);
+    return panel;
+}
+
+function accents(): HTMLElement
+{
+    const panel = section("Local accent");
+    const row = html("div", "sp-slots");
+    row.append(accentPanel("Skin accent", "sp-w21"), accentPanel("Local accent", "sp-w21 sp-accent"));
+    panel.append(row);
+    return panel;
+}
+
+// The skin keys: they put the specimen's chassis into a skin; the Workshop keeps the LS-80 skin.
+function skinSwitch(chassis: HTMLElement): HTMLElement
+{
+    const bank = html("div", "cs-bank sp-skins");
+    bank.setAttribute("role", "radiogroup");
+    bank.setAttribute("aria-label", "Skin");
+    const keys = skins.map(skin =>
+    {
+        const button = key("cs-small", skin.name);
+        button.setAttribute("role", "radio");
+        button.setAttribute("aria-checked", String(skin.className === ""));
+        button.addEventListener("click", () =>
+        {
+            for (const other of skins) {if (other.className) {chassis.classList.toggle(other.className, other === skin);}}
+            for (const other of keys) {other.setAttribute("aria-checked", String(other === button));}
+        });
+        return button;
+    });
+    bank.append(...keys);
+    const panel = html("div", "sp-bar", "<span class=\"cs-silk\">Skin</span>");
+    panel.append(bank);
+    return panel;
+}
+
 function build(root: HTMLElement): void
 {
     const face = html("div", "cs-face sp-face", `<header class="cs-top">
@@ -283,8 +337,8 @@ function build(root: HTMLElement): void
         <span class="cs-badge" aria-hidden="true">LS-80</span>
         <div class="cs-sub"><span>Specimen</span></div>
     </header>`);
-    face.append(textSize(), keyStates(), fittings(), slots());
     const chassis = html("div", "cs");
+    face.append(skinSwitch(chassis), textSize(), keyStates(), fittings(), slots(), accents());
     chassis.append(face);
     root.append(chassis);
 }
