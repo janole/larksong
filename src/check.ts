@@ -7,12 +7,13 @@ import { blocks, references } from "./blocks/index.ts";
 import type { Meter, Mode } from "./harmony.ts";
 import { meters, modes, pitchClass, tonicName } from "./harmony.ts";
 import { library } from "./library/index.ts";
+import { auditions } from "./machines/auditions.ts";
 import { compileScore } from "./notation.ts";
 import { stepOffset } from "./player.ts";
 import type { Progression, Recipe, WrittenMelody } from "./recipe.ts";
 import { compile, progressionBars } from "./recipe.ts";
 import { levels, renderScore } from "./render.ts";
-import type { Score } from "./score.ts";
+import type { AnalogInstrument, FmInstrument, Instrument, Score, SidInstrument, Track, WidthSweep } from "./score.ts";
 import { ranges } from "./voices.ts";
 
 /** The RMS every library tune is trimmed to. */
@@ -39,7 +40,8 @@ export function outOfRange(score: Score): string[]
     {
         const track = score.tracks[event.track];
         const range = track ? ranges[track.instrument.kind] : null;
-        if (!track || !range) {continue;}
+        // A drum track's hits carry no note: instrumentProblems checks a pitched drum's fixed one.
+        if (!track || !range || "drum" in track) {continue;}
         for (const note of event.notes)
         {
             if (note < range[0] || note > range[1])
@@ -50,6 +52,72 @@ export function outOfRange(score: Score): string[]
         }
     }
     return problems;
+}
+
+// What is wrong with a pulse width and its sweep: the width must stay inside the period.
+function widthProblems(duty: number, sweep: WidthSweep | undefined): string[]
+{
+    const swing = sweep?.depth ?? 0;
+    return duty - swing < 0.02 || duty + swing > 0.98 ? [`pulse width ${String(duty)} ± ${String(swing)} leaves 0.02 to 0.98`] : [];
+}
+
+// What is wrong with an FM voice's wiring: two to six operators, a carrier, and every modulator driving operators before it.
+function fmProblems(instrument: FmInstrument): string[]
+{
+    const { operators } = instrument;
+    const found: string[] = [];
+    if (operators.length < 2 || operators.length > 6) {found.push(`${String(operators.length)} operators, wants 2 to 6`);}
+    if (!operators.some(operator => !operator.to)) {found.push("no operator is a carrier");}
+    operators.forEach((operator, index) =>
+    {
+        const wrong = (operator.to ?? []).filter(target => !Number.isInteger(target) || target < 0 || target >= index);
+        found.push(...wrong.map(target => `operator ${String(index + 1)} modulates operator ${String(target + 1)}, which must come before it`));
+    });
+    return found;
+}
+
+// What is wrong with a SID voice's settings.
+function sidProblems(instrument: SidInstrument): string[]
+{
+    const { wave, sync, pwm, arpeggio } = instrument;
+    const found = wave === "pulse" && sync === undefined ? widthProblems(instrument.duty ?? 0.5, pwm) : [];
+    if (sync !== undefined && (sync <= 1 || wave === "noise" || pwm)) {found.push("hard sync wants a ratio above 1, no noise and no width sweep");}
+    if (arpeggio !== undefined && arpeggio <= 0) {found.push("an arpeggio wants a rate above 0");}
+    return found;
+}
+
+// What is wrong with an analog voice's settings.
+function analogProblems(instrument: AnalogInstrument): string[]
+{
+    const found = instrument.saw || instrument.pulse || instrument.sub ? [] : ["the mixer has no source up"];
+    if (instrument.pulse) {found.push(...widthProblems(instrument.duty ?? 0.5, instrument.pwm));}
+    return found;
+}
+
+// What is wrong with a track's fixed note: a pitched drum needs one, and it must be in range.
+function fixedNoteProblems(instrument: Instrument, track: Track): string[]
+{
+    const range = ranges[instrument.kind];
+    if (!range) {return [];}
+    const fixed = instrument.kind === "fm" || instrument.kind === "sid" ? instrument.note : undefined;
+    if (fixed === undefined) {return "drum" in track ? [`a drum track's ${instrument.kind} needs a fixed note`] : [];}
+    return fixed < range[0] || fixed > range[1] ? [`fixed note ${String(fixed)} is outside ${instrument.kind}'s ${String(range[0])} to ${String(range[1])}`] : [];
+}
+
+// What is wrong with one track's instrument settings, beyond its notes' range.
+function settingsProblems(instrument: Instrument, track: Track): string[]
+{
+    const found = fixedNoteProblems(instrument, track);
+    if (instrument.kind === "fm") {found.push(...fmProblems(instrument));}
+    if (instrument.kind === "analog") {found.push(...analogProblems(instrument));}
+    if (instrument.kind === "sid") {found.push(...sidProblems(instrument));}
+    return found;
+}
+
+/** What is wrong with a score's instrument settings, as messages: an FM operator wired to one after it, a pitched drum with no fixed note, a pulse width outside the period. */
+export function instrumentProblems(score: Score): string[]
+{
+    return score.tracks.flatMap(track => settingsProblems(track.instrument, track).map(problem => `${track.name}: ${problem}`));
 }
 
 // The RMS of each bar of a one-pass render that starts 0.05 s in, as renderScore does.
@@ -93,7 +161,7 @@ async function examine(score: Score): Promise<{ report: RenderReport; buffer: Au
     const report: RenderReport = { id: score.id, problems: [], peak: 0, rms: 0, quietestBar: 0, quietestRms: 0 };
     try
     {
-        report.problems.push(...outOfRange(score));
+        report.problems.push(...outOfRange(score), ...instrumentProblems(score));
     }
     catch (error)
     {
@@ -152,7 +220,7 @@ export function differences(a: Score, b: Score, allowed: Readonly<Partial<Record
         if (!other) {return;}
         const where = `track ${String(index + 1)} (${track.name})`;
         same(`${where} instrument`, track.instrument, other.instrument);
-        same(`${where} mix`, [track.pan ?? 0, track.room ?? 0, track.echo ?? 0, track.gate ?? 0.9], [other.pan ?? 0, other.room ?? 0, other.echo ?? 0, other.gate ?? 0.9]);
+        same(`${where} mix`, [track.pan ?? 0, track.room ?? 0, track.echo ?? 0, track.gate ?? 0.9, track.chorus ?? null], [other.pan ?? 0, other.room ?? 0, other.echo ?? 0, other.gate ?? 0.9, other.chorus ?? null]);
         const barsB = bars(eventsB, index);
         const differing = bars(eventsA, index).flatMap((bar, i) => bar === barsB[i] ? [] : [i + 1]);
         same(`${where} bars whose notes differ`, differing, allowed[track.name] ?? []);
@@ -185,15 +253,17 @@ function degreeTerm(mode: Mode, semitones: number): string
     return term + (octave > 0 ? "'".repeat(octave) : ",".repeat(-octave));
 }
 
-/** Measures every library tune's trim and each style's (on its reference recipe) and returns the two trim files, `src/library/trims.json` and `src/blocks/trims.json`, as text to paste in. A manual step, from the console of the built page. */
-export async function level(): Promise<{ library: string; blocks: string }>
+/** Measures every library tune's trim, each style's (on its reference recipe) and each machine voice's (on its audition) and returns the three trim files, `src/library/trims.json`, `src/blocks/trims.json` and `src/machines/trims.json`, as text to paste in. A manual step, from the console of the built page. */
+export async function level(): Promise<{ library: string; blocks: string; machines: string }>
 {
     const round = (trim: number): number => Math.round(trim * 10_000) / 10_000;
     const tunes: Record<string, number> = {};
     for (const score of library) {tunes[score.id] = round(await levelTrim(score));}
     const styles = Object.fromEntries(Object.entries(await levelStyleTrims()).map(([id, trim]) => [id, round(trim)]));
-    const files = { library: `${JSON.stringify(tunes, null, 4)}\n`, blocks: `${JSON.stringify(styles, null, 4)}\n` };
-    console.log(`src/library/trims.json:\n${files.library}\nsrc/blocks/trims.json:\n${files.blocks}`);
+    const voices: Record<string, number> = {};
+    for (const score of auditions) {voices[score.id] = round(await levelTrim(score));}
+    const files = { library: `${JSON.stringify(tunes, null, 4)}\n`, blocks: `${JSON.stringify(styles, null, 4)}\n`, machines: `${JSON.stringify(voices, null, 4)}\n` };
+    console.log(`src/library/trims.json:\n${files.library}\nsrc/blocks/trims.json:\n${files.blocks}\nsrc/machines/trims.json:\n${files.machines}`);
     return files;
 }
 
@@ -282,10 +352,11 @@ function judge(report: RenderReport & { difference?: number }, peak: number, onT
 }
 
 /**
- * The render check, one render at a time so it stays light: every library tune and every style's
- * reference recipe in three keys rendered twice (in level, no silent bar, trim on target, the same
- * samples twice), and with `pairings` every pairing with a stand-in melody once. A manual step,
- * in no gate: run it from the console of the built page in Chrome. Logs a line per tune as it goes.
+ * The render check, one render at a time so it stays light: every library tune, every style's
+ * reference recipe in three keys and every machine voice's audition rendered twice (in level, no
+ * silent bar, trim on target, the same samples twice), and with `pairings` every pairing with a
+ * stand-in melody once. A manual step, in no gate: run it from the console of the built page in
+ * Chrome. Logs a line per tune as it goes.
  */
 export async function renderCheck(options: { pairings?: boolean } = {}): Promise<{ lines: string[]; failures: string[] }>
 {
@@ -311,6 +382,11 @@ export async function renderCheck(options: { pairings?: boolean } = {}): Promise
             const report = await inspect(compile(recipe, blocks));
             record(report, judge(report, peakLimit, index === 0));
         }
+    }
+    for (const score of auditions)
+    {
+        const report = await inspect(score);
+        record(report, judge(report, peakLimit, true));
     }
     if (options.pairings)
     {

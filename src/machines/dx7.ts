@@ -1,0 +1,57 @@
+// The Yamaha DX7's voices: six-operator FM. Operators are listed carriers first; a modulator names
+// the operators it drives. After the famous factory sounds, written from their wiring, not copied.
+
+import type { Instrument } from "../score.ts";
+
+/** The DX7's voices by name. */
+export const dx7 = {
+    // Three pairs, after E.PIANO 1: a body, a detuned tine with a fast metallic knock, and a third pair with feedback.
+    epiano: {
+        kind: "fm",
+        level: 0.3,
+        touch: 0.6,
+        operators: [
+            { ratio: 1, level: 0.5, decay: 1.4, sustain: 0, release: 0.3 },
+            { ratio: 1, level: 1.1, to: [0], decay: 0.9, sustain: 0.15, release: 0.3 },
+            { ratio: 1, detune: 7, level: 0.3, decay: 1.1, sustain: 0, release: 0.3 },
+            { ratio: 14, level: 0.25, to: [2], decay: 0.08, sustain: 0, release: 0.1 },
+            { ratio: 1, detune: -7, level: 0.2, decay: 1.2, sustain: 0, release: 0.3 },
+            { ratio: 1, level: 0.6, to: [4], feedback: 0.5, decay: 0.6, sustain: 0.1, release: 0.3 },
+        ],
+    },
+    // Two pairs with inharmonic modulators that die slowly: a tubular bell.
+    bells: {
+        kind: "fm",
+        level: 0.3,
+        operators: [
+            { ratio: 1, level: 0.6, decay: 2.5, sustain: 0, release: 1.2 },
+            { ratio: 3.5, level: 1.6, to: [0], decay: 1.6, sustain: 0, release: 1 },
+            { ratio: 2, level: 0.4, decay: 1.8, sustain: 0, release: 1 },
+            { ratio: 5.19, level: 1, to: [2], decay: 0.9, sustain: 0, release: 0.8 },
+        ],
+    },
+    // Modulators that swell in behind the carriers, so each note brightens as it starts.
+    brass: {
+        kind: "fm",
+        level: 0.28,
+        touch: 0.5,
+        operators: [
+            { ratio: 1, level: 0.6, attack: 0.05, decay: 0.4, sustain: 0.8, release: 0.15 },
+            { ratio: 1, level: 2.2, to: [0], feedback: 0.4, attack: 0.08, decay: 0.3, sustain: 0.6, release: 0.15 },
+            { ratio: 1, detune: 6, level: 0.4, attack: 0.05, decay: 0.4, sustain: 0.8, release: 0.15 },
+            { ratio: 1, level: 1.6, to: [2], attack: 0.1, decay: 0.3, sustain: 0.55, release: 0.15 },
+        ],
+    },
+    // A plucky bass: a bright front from a feedback modulator, and a click from a third harmonic.
+    bass: {
+        kind: "fm",
+        level: 0.35,
+        touch: 0.5,
+        operators: [
+            { ratio: 1, level: 0.7, decay: 0.6, sustain: 0.4, release: 0.08 },
+            { ratio: 1, level: 2.4, to: [0], feedback: 0.7, decay: 0.18, sustain: 0.25, release: 0.08 },
+            { ratio: 1, level: 0.3, decay: 0.3, sustain: 0.5, release: 0.08 },
+            { ratio: 3, level: 0.8, to: [2], decay: 0.05, sustain: 0, release: 0.05 },
+        ],
+    },
+} satisfies Readonly<Record<string, Instrument>>;

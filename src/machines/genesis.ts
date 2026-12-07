@@ -1,0 +1,67 @@
+// The Sega Genesis's voices: four-operator FM from its YM2612, and drums from FM and from the noise
+// channel of its SN76489. Operators are listed carriers first; a modulator names what it drives.
+
+import type { Instrument } from "../score.ts";
+
+/** The Genesis's voices by name. */
+export const genesis = {
+    // Two pairs: a feedback modulator that snaps shut, and an octave pair for the twang.
+    bass: {
+        kind: "fm",
+        level: 0.32,
+        touch: 0.5,
+        operators: [
+            { ratio: 1, level: 0.65, decay: 0.5, sustain: 0.5, release: 0.06 },
+            { ratio: 1, level: 3, to: [0], feedback: 0.9, decay: 0.12, sustain: 0.3, release: 0.06 },
+            { ratio: 1, level: 0.35, decay: 0.3, sustain: 0.3, release: 0.06 },
+            { ratio: 2, level: 1.5, to: [2], decay: 0.06, sustain: 0.1, release: 0.06 },
+        ],
+    },
+    // All four in a stack, the last with feedback: a reedy, brassy lead.
+    lead: {
+        kind: "fm",
+        level: 0.22,
+        operators: [
+            { ratio: 1, level: 1, attack: 0.005, decay: 0.4, sustain: 0.8, release: 0.08 },
+            { ratio: 1, level: 1.4, to: [0], decay: 0.5, sustain: 0.6, release: 0.08 },
+            { ratio: 2, level: 0.9, to: [1], decay: 0.3, sustain: 0.4, release: 0.08 },
+            { ratio: 1, level: 0.7, to: [2], feedback: 0.8, decay: 0.3, sustain: 0.5, release: 0.08 },
+        ],
+    },
+    // A struck electric piano with a bell on top.
+    piano: {
+        kind: "fm",
+        level: 0.28,
+        touch: 0.6,
+        operators: [
+            { ratio: 1, level: 0.6, decay: 1, sustain: 0, release: 0.2 },
+            { ratio: 1, level: 1, to: [0], decay: 0.6, sustain: 0.1, release: 0.2 },
+            { ratio: 2, level: 0.4, decay: 0.8, sustain: 0, release: 0.2 },
+            { ratio: 7, level: 0.6, to: [2], decay: 0.1, sustain: 0, release: 0.1 },
+        ],
+    },
+    // An FM kick: a sine falling two octaves in 50 ms, with a short modulated thud.
+    kick: {
+        kind: "fm",
+        level: 0.6,
+        note: 36,
+        sweep: { semitones: 24, seconds: 0.05 },
+        operators: [
+            { ratio: 1, level: 1, decay: 0.12, sustain: 0, release: 0.05 },
+            { ratio: 1, level: 1.5, to: [0], decay: 0.02, sustain: 0, release: 0.02 },
+        ],
+    },
+    // An FM snare: an inharmonic modulator with heavy feedback, close to noise.
+    snare: {
+        kind: "fm",
+        level: 0.35,
+        note: 52,
+        sweep: { semitones: 5, seconds: 0.03 },
+        operators: [
+            { ratio: 1, level: 0.7, decay: 0.08, sustain: 0, release: 0.05 },
+            { ratio: 2.37, level: 8, to: [0], feedback: 1.2, decay: 0.1, sustain: 0, release: 0.05 },
+        ],
+    },
+    // The noise channel: a short burst of bright noise.
+    hat: { kind: "hit", level: 0.18, filter: "highpass", frequency: 7500, q: 0.7, decay: 0.025 },
+} satisfies Readonly<Record<string, Instrument>>;
