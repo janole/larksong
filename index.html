@@ -101,7 +101,7 @@
                 </header>
 
                 <div class="cs-main">
-                    <div class="cs-left">
+                    <div class="cs-left cs-slot">
                         <div class="cs-bezel" aria-hidden="true"><div class="cs-glass">
                             <span class="cs-h">Output</span>
                             <div class="cs-meter"><span>L</span><div class="cs-segs" id="ws-meter-l"></div></div>
@@ -122,7 +122,7 @@
                         </div></div>
                     </div>
 
-                    <div class="cs-hero">
+                    <div class="cs-hero cs-slot">
                         <div class="cs-bezel"><div class="cs-glass">
                             <div class="cs-bar">
                                 <nav class="cs-tabs" aria-label="Page">
@@ -143,7 +143,7 @@
                         </div>
                     </div>
 
-                    <div class="cs-right">
+                    <div class="cs-right cs-slot">
                         <div class="cs-rollrow">
                             <span class="cs-lamp" id="ws-lamp" aria-hidden="true"></span>
                             <button id="roll-all" class="cs-key cs-go" type="button" title="Roll every part that isn't locked (X)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 1 7.9 5.3l1.6-.9-.6 5.6-5-2.5 1.8-1A6 6 0 0 0 6.6 9.3L4.3 8.2A8.5 8.5 0 0 1 12 3.5zM12 20.5a8.5 8.5 0 0 1-7.9-5.3l-1.6.9.6-5.6 5 2.5-1.8 1a6 6 0 0 0 11.1.7l2.3 1.1A8.5 8.5 0 0 1 12 20.5z"/></svg>Roll all <kbd>X</kbd></button>
@@ -158,13 +158,13 @@
                     </div>
                 </div>
 
-                <div class="cs-mid">
+                <div class="cs-mid cs-slot">
                     <div class="cs-bank cs-parts" id="ws-parts" role="group" aria-label="Roll or lock one part"></div>
-                    <div class="cs-bay">
+                    <div class="cs-bay cs-slot"><div class="cs-fields">
                         <div class="cs-field cs-select"><label for="ws-melody" class="cs-lab">Melody</label><select id="ws-melody"></select></div>
                         <div class="cs-field"><label for="ws-seed" class="cs-lab">Seed</label><input id="ws-seed" type="text" maxlength="7" spellcheck="false" autocomplete="off"></div>
-                        <button type="button" class="cs-dice" id="ws-seed-roll" aria-label="Roll a new seed" title="Roll a new seed, keeping the density and the motif"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="4"/><g class="h"><circle cx="7.6" cy="7.6" r="1.9"/><circle cx="16.4" cy="7.6" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.6" cy="16.4" r="1.9"/><circle cx="16.4" cy="16.4" r="1.9"/></g></svg></button>
-                    </div>
+                        <button type="button" class="cs-key cs-dice" id="ws-seed-roll" aria-label="Roll a new seed" title="Roll a new seed, keeping the density and the motif"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="4"/><g class="h"><circle cx="7.6" cy="7.6" r="1.9"/><circle cx="16.4" cy="7.6" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.6" cy="16.4" r="1.9"/><circle cx="16.4" cy="16.4" r="1.9"/></g></svg></button>
+                    </div></div>
                     <div class="cs-box">
                         <label class="cs-silk" for="ws-progression">Chords</label>
                         <div class="cs-step">
@@ -176,11 +176,11 @@
                 </div>
 
                 <div class="cs-low">
-                    <div>
+                    <div class="cs-slot">
                         <span class="cs-silk" id="ws-styles-label">Style</span>
                         <div class="cs-bank cs-styles" id="ws-styles" role="radiogroup" aria-labelledby="ws-styles-label"></div>
                     </div>
-                    <div class="cs-sliders">
+                    <div class="cs-sliders cs-slot">
                         <div class="cs-srow"><label class="cs-silk" for="ws-tempo">Tempo</label><input id="ws-tempo" class="cs-range" type="range" step="1"><output for="ws-tempo" id="ws-tempo-out"></output></div>
                         <div class="cs-srow"><label class="cs-silk" for="ws-tonic">Key</label><input id="ws-tonic" class="cs-range" type="range" min="0" max="11" step="1"><output for="ws-tonic" id="ws-tonic-out"></output></div>
                         <div class="cs-srow"><label class="cs-silk" for="ws-density">Density</label><input id="ws-density" class="cs-range" type="range" min="0" max="2" step="1"><output for="ws-density" id="ws-density-out"></output></div>
@@ -199,6 +199,7 @@
                 <span><kbd>W</kbd> library</span>
             </footer>
         </section>
+        <section id="specimen" class="ls80 specimen" aria-label="LS-80 specimen" hidden></section>
     </main>
     <dialog id="verdicts-dialog" class="verdicts-dialog" aria-labelledby="verdicts-title">
         <form method="dialog">

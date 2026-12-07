@@ -13,9 +13,11 @@ import { fittingMelodies, fittingMotifs, parts, rollRecipe } from "./workshop.ts
 
 const maxSeed = 0xFF_FF_FF_FF;
 
-const partNames: Readonly<Record<Part, string>> = { style: "Style", progression: "Chords", key: "Key", tempo: "Tempo", melody: "Melody" };
+/** The name printed on each part key. */
+export const partNames: Readonly<Record<Part, string>> = { style: "Style", progression: "Chords", key: "Key", tempo: "Tempo", melody: "Melody" };
 
-const partIcons: Readonly<Record<Part, string>> = {
+/** The icon on each part key, as SVG paths in a 24-unit box. */
+export const partIcons: Readonly<Record<Part, string>> = {
     style: "<path d=\"M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z\"/>",
     progression: "<rect x=\"3\" y=\"4.5\" width=\"18\" height=\"3.6\" rx=\"1\"/><rect x=\"3\" y=\"10.2\" width=\"13\" height=\"3.6\" rx=\"1\"/><rect x=\"3\" y=\"15.9\" width=\"18\" height=\"3.6\" rx=\"1\"/>",
     key: "<path d=\"M9 3.5v17M15 3.5v17M4.5 10l15-2.5M4.5 16.5l15-2.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\"/>",
@@ -23,7 +25,8 @@ const partIcons: Readonly<Record<Part, string>> = {
     melody: "<path d=\"M9 5.2 20 3v12.3a3.3 2.7 0 1 1-2.2-2.55V7.1L11.2 8.4v9.1A3.3 2.7 0 1 1 9 14.95z\"/>",
 };
 
-const lockIcon = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path fill-rule=\"evenodd\" d=\"M6.5 10V7.5a5.5 5.5 0 0 1 11 0V10H20v11H4V10zm2.6 0h5.8V7.5a2.9 2.9 0 0 0-5.8 0z\"/></svg>";
+/** The padlock on a lock key. */
+export const lockIcon = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path fill-rule=\"evenodd\" d=\"M6.5 10V7.5a5.5 5.5 0 0 1 11 0V10H20v11H4V10zm2.6 0h5.8V7.5a2.9 2.9 0 0 0-5.8 0z\"/></svg>";
 
 function element<T extends HTMLElement>(selector: string, type: new () => T): T
 {
