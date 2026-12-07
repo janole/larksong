@@ -14,6 +14,7 @@ import { degreeOffset, keyName, meters, noteName, parseChord, pitchClass } from 
 import type { Density, MelodyNote, RhythmCells } from "./melody.ts";
 import { densities, generateMelody } from "./melody.ts";
 import { generateMelodyV1 } from "./melody-1.ts";
+import { sequence } from "./random.ts";
 import type { LineTrack, Score, Track } from "./score.ts";
 
 /** A version of the melody generator: a seeded recipe names the one it was rolled with, and every version keeps making the notes it made. */
@@ -75,6 +76,27 @@ export interface LeadPart extends TrackMix {
     range: readonly [number, number];
 }
 
+/** What a variant plays on one track: patterns for a pattern track (replacing its patterns, split and ends together) or bars for a drum track. */
+export type PartPatterns = Pick<PatternPart, "patterns" | "split" | "ends"> | Pick<DrumPart, "drum">;
+
+/** Another way for some of a style's tracks to play, by track name: they change together, so they agree. */
+export interface Variant {
+    name: string;
+    parts: Readonly<Record<string, PartPatterns>>;
+}
+
+/** Tracks that change together, and the variants they may play besides what the style writes. */
+export interface VariantGroup {
+    name: string;
+    variants: readonly Variant[];
+}
+
+/** Which way each of a style's variant groups plays in each section: 0 for the tracks as written, n for the group's nth variant. */
+export interface Accompaniment {
+    A: readonly number[];
+    B: readonly number[];
+}
+
 /** A style: the meter, the tempo it suits, the mix and every track's instrument and pattern. It knows nothing about any one tune. */
 export interface Style {
     id: string;
@@ -87,7 +109,10 @@ export interface Style {
     roomSeconds: number;
     echo: { steps: number; feedback: number };
     lead: LeadPart;
+    /** As written, these play the style's lab tune, which a written melody keeps. */
     tracks: readonly (PatternPart | DrumPart)[];
+    /** Other patterns for groups of tracks, which a seeded recipe picks from. */
+    groups?: readonly VariantGroup[];
 }
 
 /** A melody in scale degrees over a named progression and meter, so it follows the key and suits any lead. */
@@ -222,13 +247,20 @@ function sectionEnds(progression: Progression): Map<number, "A" | "B">
     return ends;
 }
 
-function patternTrack(part: PatternPart, bars: readonly Chord[][], ends: ReadonlyMap<number, "A" | "B">, tonic: number, stepsPerBar: number): LineTrack
+// The section each bar belongs to, by bar index.
+function barSections(progression: Progression): ("A" | "B")[]
 {
-    const { register: _register, patterns, split, ends: endPatterns, ...mix } = part;
+    return progression.sections.flatMap(section => Array.from({ length: section.bars }, () => section.name));
+}
+
+function patternTrack(parts: Readonly<Record<"A" | "B", PatternPart>>, sections: readonly ("A" | "B")[], bars: readonly Chord[][], ends: ReadonlyMap<number, "A" | "B">, tonic: number, stepsPerBar: number): LineTrack
+{
+    const { register: _register, patterns: _patterns, split: _split, ends: _ends, ...mix } = parts.A;
     const line = bars.map((chords, b) =>
     {
+        const part = parts[sections[b] ?? "A"];
         const section = ends.get(b);
-        const choices = (section === undefined ? undefined : endPatterns?.[section]) ?? (chords.length === 2 ? split : undefined) ?? patterns;
+        const choices = (section === undefined ? undefined : part.ends?.[section]) ?? (chords.length === 2 ? part.split : undefined) ?? part.patterns;
         for (const pattern of choices)
         {
             const bar = patternBar(pattern, chords, tonic, part, stepsPerBar);
@@ -237,6 +269,96 @@ function patternTrack(part: PatternPart, bars: readonly Chord[][], ends: Readonl
         throw new Error(`${part.name}: no pattern fits the register in bar ${String(b + 1)}`);
     });
     return { ...mix, line: line.join(" | ") };
+}
+
+// A drum track with each section's bars; as written when both sections play the same bars.
+function drumTrack(parts: Readonly<Record<"A" | "B", DrumPart>>, sections: readonly ("A" | "B")[]): DrumPart
+{
+    if (parts.A.drum === parts.B.drum) {return parts.A;}
+    const drum = sections.map((section, b) => parts[section].drum[b % parts[section].drum.length] ?? "");
+    return { ...parts.A, drum };
+}
+
+// A track as one of its group's variants plays it (index 0: as the style writes it).
+function variantPart(style: Style, part: PatternPart | DrumPart, group: number, index: number): PatternPart | DrumPart
+{
+    if (index === 0) {return part;}
+    const variant = style.groups?.[group]?.variants[index - 1];
+    if (!variant) {throw new Error(`style ${style.id} has no variant ${String(index)} in group ${String(group + 1)}`);}
+    const patterns = variant.parts[part.name];
+    if (!patterns) {return part;}
+    const wrong = new Error(`style ${style.id}: variant ${variant.name} gives ${part.name} the wrong kind of pattern`);
+    if ("drum" in part)
+    {
+        if (!("drum" in patterns)) {throw wrong;}
+        return { ...part, drum: patterns.drum };
+    }
+    if ("drum" in patterns) {throw wrong;}
+    const { patterns: _patterns, split: _split, ends: _ends, ...mix } = part;
+    return { ...mix, ...patterns };
+}
+
+// The group a track belongs to, or -1; throws when a variant names a track the style doesn't have, or a track is in two groups.
+function groupOf(style: Style, track: string): number
+{
+    const groups = (style.groups ?? []).flatMap((group, g) => group.variants.some(variant => track in variant.parts) ? [g] : []);
+    if (groups.length > 1) {throw new Error(`style ${style.id}: track ${track} is in more than one variant group`);}
+    return groups[0] ?? -1;
+}
+
+// Checks a style's variant groups: every variant names only tracks the style has, a track is in one group at most, and each part fits its track's kind.
+function checkGroups(style: Style): void
+{
+    const names = style.tracks.map(track => track.name);
+    for (const group of style.groups ?? [])
+    {
+        if (group.variants.length === 0) {throw new Error(`style ${style.id}: group ${group.name} has no variants`);}
+        for (const variant of group.variants)
+        {
+            const unknown = Object.keys(variant.parts).find(name => !names.includes(name));
+            if (unknown !== undefined) {throw new Error(`style ${style.id}: variant ${variant.name} names no track "${unknown}"`);}
+        }
+    }
+    for (const track of style.tracks)
+    {
+        const group = groupOf(style, track.name);
+        style.groups?.[group]?.variants.forEach((_, v) => variantPart(style, track, group, v + 1));
+    }
+}
+
+/** The accompaniment a recipe plays: a written melody, or one by generator 1, plays the tracks as written; a seed from generator 2 on picks a variant per group, and the B section takes another one half the time. */
+export function accompanimentFor(style: Style, melody: Melody): Accompaniment
+{
+    const groups = style.groups ?? [];
+    if ("written" in melody || melody.generator === 1) {return { A: groups.map(() => 0), B: groups.map(() => 0) };}
+    // Its own stream from the seed, so the melody's draws are not disturbed.
+    const random = sequence((melody.seed ^ 0x2C_1B_3C_6D) >>> 0);
+    const A: number[] = [];
+    const B: number[] = [];
+    for (const group of groups)
+    {
+        const choices = group.variants.length + 1;
+        const a = Math.floor(random() * choices);
+        const other = (a + 1 + Math.floor(random() * (choices - 1))) % choices;
+        A.push(a);
+        B.push(random() < 0.5 ? a : other);
+    }
+    return { A, B };
+}
+
+// The accompaniment in words, e.g. "drums: half-time; in B, drums: four on the floor", or "" when every group plays as written.
+function accompanimentWords(style: Style, accompaniment: Accompaniment): string
+{
+    const named = (choice: readonly number[]): string[] => (style.groups ?? []).flatMap((group, g) =>
+    {
+        const index = choice[g] ?? 0;
+        return index === 0 ? [] : [`${group.name}: ${group.variants[index - 1]?.name ?? "?"}`];
+    });
+    const a = named(accompaniment.A);
+    const same = accompaniment.A.every((index, g) => index === accompaniment.B[g]);
+    if (same) {return a.join(", ");}
+    const b = named(accompaniment.B);
+    return `${a.length > 0 ? a.join(", ") : "as written"}; in B, ${b.length > 0 ? b.join(", ") : "as written"}`;
 }
 
 // The written melody as the lead plays it in this key, in the octave that fits its range.
@@ -275,8 +397,8 @@ function rolledTrack(lead: LeadPart, bars: readonly (readonly MelodyNote[])[]): 
     return { ...mix, line: line.join(" | ") };
 }
 
-/** Compiles a recipe from the blocks to a score; throws on anything that doesn't fit together. */
-export function compile(recipe: Recipe, blocks: Blocks): Score
+/** Compiles a recipe from the blocks to a score, with the accompaniment its melody picks unless one is given; throws on anything that doesn't fit together. */
+export function compile(recipe: Recipe, blocks: Blocks, accompaniment?: Accompaniment): Score
 {
     const style = find(blocks.styles, recipe.style, "style");
     const progression = find(blocks.progressions, recipe.progression, "progression");
@@ -305,10 +427,23 @@ export function compile(recipe: Recipe, blocks: Blocks): Score
         name = `Seed ${seed.toString(36)}`;
         about = `a ${density} melody rolled from seed ${seed.toString(36)} by generator ${String(generator)}`;
     }
+    checkGroups(style);
+    const choice = accompaniment ?? accompanimentFor(style, recipe.melody);
+    const sections = barSections(progression);
+    const ends = sectionEnds(progression);
     const tracks: Track[] = [
         lead,
-        ...style.tracks.map(part => "drum" in part ? part : patternTrack(part, bars, sectionEnds(progression), tonic, meter.bar)),
+        ...style.tracks.map(part =>
+        {
+            const group = groupOf(style, part.name);
+            const A = group < 0 ? part : variantPart(style, part, group, choice.A[group] ?? 0);
+            const B = group < 0 ? part : variantPart(style, part, group, choice.B[group] ?? 0);
+            if ("drum" in A && "drum" in B) {return drumTrack({ A, B }, sections);}
+            if (!("drum" in A) && !("drum" in B)) {return patternTrack({ A, B }, sections, bars, ends, tonic, meter.bar);}
+            throw new Error(`style ${style.id}: ${part.name} changes kind between sections`);
+        }),
     ];
+    const words = accompanimentWords(style, choice);
     return {
         id: encodeRecipe(recipe),
         name,
@@ -316,7 +451,7 @@ export function compile(recipe: Recipe, blocks: Blocks): Score
         key: keyName(recipe.key),
         tempo: recipe.tempo,
         meter: style.meter,
-        blurb: `A recipe: the ${style.name} style over the ${progression.name} progression (${progression.mood}), with ${about}.`,
+        blurb: `A recipe: the ${style.name} style over the ${progression.name} progression (${progression.mood}), with ${about}${words === "" ? "" : ` (accompaniment: ${words})`}.`,
         bars: bars.length,
         stepsPerBar: meter.bar,
         stepSeconds: 60 / recipe.tempo / meter.beat,
