@@ -7,7 +7,7 @@ import { densities } from "./melody.ts";
 import type { Blocks, Melody, Recipe } from "./recipe.ts";
 import { currentGenerator } from "./recipe.ts";
 import type { Part } from "./workshop.ts";
-import { fittingMelodies, parts, rollMelody, rollRecipe } from "./workshop.ts";
+import { fittingMelodies, fittingMotifs, parts, rollRecipe } from "./workshop.ts";
 
 const dieIcon = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"4\"/><circle cx=\"8\" cy=\"8\" r=\"1.6\"/><circle cx=\"12\" cy=\"12\" r=\"1.6\"/><circle cx=\"16\" cy=\"16\" r=\"1.6\"/></svg>";
 const lockIcon = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"5\" y=\"11\" width=\"14\" height=\"10\" rx=\"2\"/><path class=\"shackle\" d=\"M8 11V8a4 4 0 0 1 8 0v3\"/></svg>";
@@ -44,6 +44,7 @@ export class WorkshopControls
         seedControls: element("#seed-controls", HTMLElement),
         seed: element("#part-seed", HTMLInputElement),
         density: element("#part-density", HTMLSelectElement),
+        motif: element("#part-motif", HTMLSelectElement),
     };
     private readonly lockButtons = new Map<Part, HTMLButtonElement>();
 
@@ -87,6 +88,7 @@ export class WorkshopControls
         this.ui.melody.addEventListener("change", () => { this.edit(recipe => ({ ...recipe, melody: this.chosenMelody() })); });
         this.ui.density.addEventListener("change", () => { this.edit(recipe => ({ ...recipe, melody: this.chosenMelody() })); });
         this.ui.seed.addEventListener("change", () => { this.edit(recipe => ({ ...recipe, melody: this.chosenMelody() })); });
+        this.ui.motif.addEventListener("change", () => { this.edit(recipe => ({ ...recipe, melody: this.chosenMelody() })); });
     }
 
     /** Rolls the given parts (a locked part too, when its own die asks) and keeps the rest; with no recipe yet, rolls it whole. */
@@ -125,16 +127,19 @@ export class WorkshopControls
     }
 
     // The melody the melody controls name: a written one, or a seed (kept when it reads as one, else
-    // rolled) and density, by the generator the tune already had, so editing an old link keeps its notes' rules.
+    // rolled), density and motif, by the generator the tune already had, so editing an old link keeps
+    // its notes' rules; a motif asks for the current generator, since generator 1 takes none.
     private chosenMelody(): Melody
     {
         const choice = this.ui.melody.value;
         if (choice !== "seed") {return { written: choice };}
         const seed = Number.parseInt(this.ui.seed.value.trim().toLowerCase(), 36);
         const density = densities.find(entry => entry === this.ui.density.value) ?? "medium";
+        const motif = this.ui.motif.value === "" ? {} : { motif: this.ui.motif.value };
         const valid = /^[0-9a-z]{1,7}$/i.test(this.ui.seed.value.trim()) && seed <= maxSeed;
-        const generator = this.recipe && "seed" in this.recipe.melody ? this.recipe.melody.generator : currentGenerator;
-        return valid ? { seed, density, generator } : { ...rollMelody(Math.random), density };
+        const had = this.recipe && "seed" in this.recipe.melody ? this.recipe.melody.generator : currentGenerator;
+        const generator = "motif" in motif ? currentGenerator : had;
+        return { seed: valid ? seed : Math.floor(Math.random() * (maxSeed + 1)), density, generator: valid ? generator : currentGenerator, ...motif };
     }
 
     private render(): void
@@ -164,10 +169,12 @@ export class WorkshopControls
         const { melody } = recipe;
         this.ui.melody.value = "written" in melody ? melody.written : "seed";
         this.ui.seedControls.hidden = "written" in melody;
+        options(this.ui.motif, [["", "No motif"], ...fittingMotifs(this.blocks, recipe.style).map(motif => [motif.id, `${motif.name} (${motif.mood})`] as const)]);
         if ("seed" in melody)
         {
             this.ui.seed.value = melody.seed.toString(36);
             this.ui.density.value = melody.density;
+            this.ui.motif.value = melody.motif ?? "";
         }
     }
 }

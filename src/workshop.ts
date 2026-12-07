@@ -4,7 +4,7 @@
 
 import { pitchClass, tonicName } from "./harmony.ts";
 import { densities } from "./melody.ts";
-import type { Blocks, Melody, Recipe, WrittenMelody } from "./recipe.ts";
+import type { Blocks, Melody, Motif, Recipe, WrittenMelody } from "./recipe.ts";
 import { currentGenerator } from "./recipe.ts";
 import type { Score } from "./score.ts";
 
@@ -23,6 +23,20 @@ export function fittingMelodies(blocks: Blocks, style: string, progression: stri
     return blocks.melodies.filter(melody => melody.progression === progression && melody.meter === meter);
 }
 
+/** The motifs a style can develop: those in its meter. */
+export function fittingMotifs(blocks: Blocks, style: string): Motif[]
+{
+    const meter = blocks.styles.find(entry => entry.id === style)?.meter;
+    return blocks.motifs.filter(motif => motif.meter === meter);
+}
+
+/** Whether a melody can play with a style and a progression: a written one over that progression in the style's meter, a seeded one with no motif or one in the style's meter. */
+export function melodyFits(blocks: Blocks, melody: Melody, style: string, progression: string): boolean
+{
+    if ("written" in melody) {return fittingMelodies(blocks, style, progression).some(entry => entry.id === melody.written);}
+    return melody.motif === undefined || fittingMotifs(blocks, style).some(motif => motif.id === melody.motif);
+}
+
 function pick<T>(list: readonly T[], random: () => number, avoid?: T): T
 {
     const choices = list.length > 1 && avoid !== undefined ? list.filter(item => item !== avoid) : list;
@@ -31,17 +45,20 @@ function pick<T>(list: readonly T[], random: () => number, avoid?: T): T
     return chosen;
 }
 
-/** A melody rolled from a fresh seed with a density picked by the dice, by the current generator. */
-export function rollMelody(random: () => number): Melody
+/** A melody rolled from a fresh seed with a density picked by the dice, by the current generator, and half the time on one of the style's motifs. */
+export function rollMelody(random: () => number, blocks: Blocks, style: string): Melody
 {
-    return { seed: Math.floor(random() * (maxSeed + 1)), density: pick(densities, random), generator: currentGenerator };
+    const melody = { seed: Math.floor(random() * (maxSeed + 1)), density: pick(densities, random), generator: currentGenerator };
+    const motifs = fittingMotifs(blocks, style);
+    return motifs.length > 0 && random() < 0.5 ? { ...melody, motif: pick(motifs, random).id } : melody;
 }
 
 /**
  * Rolls the parts in `roll` anew (a part rolled alone never comes back the same where there is a
  * choice) and keeps the others from `from`, then mends what no longer fits: the key takes the
  * progression's mode, a tempo outside the style's range moves to its nearest end, and a written
- * melody that doesn't fit the style and progression gives way to a rolled one. With no `from`,
+ * melody that doesn't fit the style and progression, or a motif not in the style's meter, gives
+ * way to a rolled melody. With no `from`,
  * every part is rolled.
  */
 export function rollRecipe(from: Recipe | null, roll: ReadonlySet<Part>, blocks: Blocks, random: () => number): Recipe
@@ -53,8 +70,7 @@ export function rollRecipe(from: Recipe | null, roll: ReadonlySet<Part>, blocks:
     const [slow, fast] = style.tempo;
     const tempo = from === null || roll.has("tempo") ? pick(Array.from({ length: fast - slow + 1 }, (_, i) => slow + i), random, from?.tempo) : Math.min(fast, Math.max(slow, from.tempo));
     const kept = from === null || roll.has("melody") ? null : from.melody;
-    const fits = kept !== null && (!("written" in kept) || fittingMelodies(blocks, style.id, progression.id).some(entry => entry.id === kept.written));
-    const melody = kept !== null && fits ? kept : rollMelody(random);
+    const melody = kept !== null && melodyFits(blocks, kept, style.id, progression.id) ? kept : rollMelody(random, blocks, style.id);
     return { style: style.id, progression: progression.id, key: { tonic, mode: progression.mode }, tempo, melody };
 }
 

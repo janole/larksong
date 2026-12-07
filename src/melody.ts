@@ -17,9 +17,14 @@
 // arch up to the peak and down to the cadence) by an order the seed shuffles. A phrase no walk fits
 // is planned again, then let a weak note leave by a third (an escape tone), and a melody with a
 // phrase that still fits nothing begins again from the seed's next numbers.
+//
+// A request may bring a hand-written motif of one or two bars: it is then the first phrase's
+// statement, in its own rhythm, its notes the targets the walk aims at most of all, so the rules
+// still win where the motif would break one; the bars after it repeat and develop it as they would
+// a statement of the generator's own, and a two-bar motif takes a form whose second bar may hold it.
 
 import type { Chord, Meter, Mode } from "./harmony.ts";
-import { meters, modes } from "./harmony.ts";
+import { degreeOffset, meters, modes } from "./harmony.ts";
 import { sequence } from "./random.ts";
 
 /** How many notes a bar's rhythm cell has, from long notes to running ones. */
@@ -37,7 +42,17 @@ export interface MelodyNote {
 /** A style's rhythm cells by density: each a bar of note lengths in steps, "-2" a rest, "=2" a note that repeats the one before. */
 export type RhythmCells = Readonly<Record<Density, readonly string[]>>;
 
-/** What a melody is made for: the chords bar by bar (relative to the tonic), the key, meter, lead range and the style's rhythm cells, and the seed. */
+/** A motif's note: a scale degree counted from 0 for the tonic (7 an octave up, below 0 under it) and raised or lowered by `alter` semitones, or null for a rest; with its length in steps. */
+export interface MotifNote {
+    degree: number | null;
+    alter: number;
+    length: number;
+}
+
+/** A hand-written motif as the generator takes it: one or two bars of notes, written as over the tonic chord. */
+export type MotifBars = readonly (readonly MotifNote[])[];
+
+/** What a melody is made for: the chords bar by bar (relative to the tonic), the key, meter, lead range and the style's rhythm cells, the seed, and a motif to begin with, if any. */
 export interface MelodyRequest {
     bars: readonly (readonly Chord[])[];
     /** The tonic's pitch class, 0 for C. */
@@ -48,6 +63,7 @@ export interface MelodyRequest {
     density: Density;
     cells: RhythmCells;
     seed: number;
+    motif?: MotifBars;
 }
 
 /** How a bar comes from its phrase's first: played again over its own chord, or developed. */
@@ -85,6 +101,34 @@ export function parseCell(text: string, meter: Meter): RhythmCell
     if (total !== meters[meter].bar) {throw new Error(`rhythm "${text}" has ${String(total)} steps, a bar of ${meter} ${String(meters[meter].bar)}`);}
     if (cell.some((beat, i) => beat.same && (cell[i - 1]?.rest ?? true))) {throw new Error(`rhythm "${text}" repeats a note that isn't there`);}
     return cell;
+}
+
+/** A motif from its text: one or two bars split by "|", each note a degree ("1" to "7", "#" or "b" in front, "'" or "," after for octaves) or "_" for a rest, then ":" and its length in steps, e.g. "1:4 2:2 3:2 5:8". Throws when a bar doesn't fill the meter. */
+export function parseMotif(line: string, meter: Meter): MotifBars
+{
+    const bars = line.split("|").map(bar => bar.trim().split(/\s+/).map(token =>
+    {
+        const [, body, accidental, digit, marks, length] = /^(_|([#b]?)([1-7])([',]*)):(\d+)$/.exec(token) ?? [];
+        if (body === undefined || length === undefined) {throw new Error(`bad motif note "${token}" in "${line}"`);}
+        if (body === "_") {return { degree: null, alter: 0, length: Number(length) };}
+        const octaves = (marks?.match(/'/g)?.length ?? 0) - (marks?.match(/,/g)?.length ?? 0);
+        return { degree: Number(digit) - 1 + 7 * octaves, alter: accidental === "#" ? 1 : accidental === "b" ? -1 : 0, length: Number(length) };
+    }));
+    if (bars.length < 1 || bars.length > 2) {throw new Error(`motif "${line}" has ${String(bars.length)} bars, wants one or two`);}
+    for (const bar of bars) {parseCell(motifCell(bar), meter);}
+    return bars;
+}
+
+// A motif bar's rhythm as a cell's text: a rest as "-", a note the same as the one before as "=".
+function motifCell(bar: readonly MotifNote[]): string
+{
+    return bar.map((note, i) =>
+    {
+        const before = bar[i - 1];
+        if (note.degree === null) {return `-${String(note.length)}`;}
+        const same = before !== undefined && before.degree === note.degree && before.alter === note.alter;
+        return `${same ? "=" : ""}${String(note.length)}`;
+    }).join(" ");
 }
 
 // A phrase's last bar; "!" marks the long note it lands on, and notes after it lead on.
@@ -152,6 +196,12 @@ const rounds = 16;
 const strictRounds = 6;
 // How many times a whole melody is begun again before the generator gives up.
 const starts = 4;
+// The widest a tune may range: an octave and a fifth.
+const widestSpan = 19;
+// How hard a motif's note pulls the walk: well above a statement's contour (1) or a developed bar (1.4).
+const motifPull = 3;
+// How many more of the motif's phrase's moves may be other than steps, since a motif may leap.
+const motifMoves = 0.25;
 
 /** The steps in a bar that count as strong beats: the downbeat, the middle of a bar of four beats or two, and the chord change of a two-chord bar. */
 export function strongSteps(meter: Meter, chords: number): number[]
@@ -294,6 +344,8 @@ interface BarPlan {
     role: string;
     statement: boolean;
     close: "cadence" | "half" | "ending" | null;
+    /** The motif bar it plays, note for element of its cell. */
+    motif: readonly MotifNote[] | null;
 }
 
 // A cell with every element that crosses the middle of the bar cut there, for a two-chord bar; the
@@ -362,6 +414,7 @@ interface Context {
     high: number;
     stepsPerBar: number;
     character: Character;
+    motif: MotifBars | undefined;
 }
 
 // A phrase's notes and rests with their chords and roles; targets are filled in later.
@@ -422,6 +475,8 @@ interface Phrase {
     first: number | null;
     /** A weak note may leave by a third (an escape tone): the last resort when the strict rules fit nothing. */
     escape: boolean;
+    /** The share of moves that may be other than steps. */
+    otherMoves: number;
 }
 
 const isTone = (chord: Chord, note: number, tonic: number): boolean => chordTones(chord).includes(above(note, tonic));
@@ -594,8 +649,19 @@ function develop(role: "x" | "y", statement: RhythmCell, context: Context): { tr
 function planPhrase(context: Context, spec: PhraseSpec, index: number, earlier: readonly (readonly BarPlan[])[], statement: RhythmCell, final: boolean): BarPlan[]
 {
     const own: BarPlan[] = [];
-    spec.bars.forEach((role, offset) => { own.push(planBar(context, offset === 3 && final ? "ending" : role, { index, earlier, statement, own })); });
+    spec.bars.forEach((role, offset) =>
+    {
+        const motif = index === 0 && offset < 2 ? context.motif?.[offset] : undefined;
+        own.push(motif ? motifPlan(motif, role, context.request.meter) : planBar(context, offset === 3 && final ? "ending" : role, { index, earlier, statement, own }));
+    });
     return own;
+}
+
+// A bar that plays a bar of the motif, in its rhythm.
+function motifPlan(motif: readonly MotifNote[], role: string, meter: Meter): BarPlan
+{
+    const cell = parseCell(motifCell(motif), meter);
+    return { role: role === "s" ? "s" : "m", cell, from: identity(cell), source: null, statement: false, close: null, motif };
 }
 
 // A free bar's rhythm: the statement changed a little, the statement, or another of the style's cells.
@@ -613,7 +679,7 @@ function planBar(context: Context, role: string, phrase: { index: number; earlie
     const { request, random } = context;
     const { meter } = request;
     const { statement } = phrase;
-    const plain = { role, from: [] as (From | null)[], source: null, statement: false, close: null };
+    const plain = { role, from: [] as (From | null)[], source: null, statement: false, close: null, motif: null };
     if (role === "ending") {return { ...plain, cell: parseCell(pick(endings[meter], random), meter), close: "ending" };}
     if (role === "c" || role === "h") {return { ...plain, cell: parseCell(pick(cadences[meter], random), meter), close: role === "c" ? "cadence" : "half" };}
     if (role === "s") {return { ...plain, cell: statement, statement: true };}
@@ -719,6 +785,67 @@ function aim(notes: readonly Slot[], plans: readonly BarPlan[], contour: readonl
     });
 }
 
+// How many scale degrees a motif moves from the tonic chord to the chord of a phrase's first bar.
+function motifShift(request: MelodyRequest, bar: number): number
+{
+    const chord = request.bars[bar]?.[0];
+    return chord ? Math.max(0, modes[request.mode].indexOf(chord.root % 12)) : 0;
+}
+
+// A motif note's pitch in the octave of the tonic's pitch class.
+const motifPitch = (request: MelodyRequest, degree: number, alter: number, moved: number): number => request.tonic + degreeOffset(request.mode, degree + moved + 1) + alter;
+
+// The tune's window moved, as little as it can be (or widened, if it must), so the motif fits in it
+// in some octave of the lead's range, with room for a peak above it and, where the span allows,
+// for a phrase to close below it, within a fourth of its first note.
+function fitWindow(request: MelodyRequest, motif: MotifBars, low: number, high: number): [number, number]
+{
+    const moved = motifShift(request, 0);
+    const pitches = motif.flat().flatMap(note => note.degree === null ? [] : [motifPitch(request, note.degree, note.alter, moved)]);
+    // A fourth above holds a tone of any chord for the peak; the room below gives way first.
+    const top = Math.max(...pitches) + home;
+    const bottom = Math.max(Math.min(...pitches) - home + 1, top - widestSpan);
+    let best: [number, number] | null = null;
+    for (let octave = -24; octave <= 120; octave += 12)
+    {
+        const [from, to] = [bottom + octave, top + octave];
+        if (from < request.range[0] || to > request.range[1]) {continue;}
+        const window: [number, number] = to - from > high - low ? [from, to] : from < low ? [from, from + high - low] : to > high ? [to - high + low, to] : [low, high];
+        if (best === null || Math.abs(window[0] - low) < Math.abs(best[0] - low)) {best = window;}
+    }
+    return best ?? [low, high];
+}
+
+// The notes of the bars that play the motif, each with its motif note's pitch: moved by scale
+// degrees from the tonic chord to the phrase's first chord, in the octave where its first note is
+// nearest the arch's start while every note stays in the window, under its top note (the peak's place).
+function placeMotif(context: Context, notes: readonly Slot[], plans: readonly BarPlan[], firstBar: number, start: number): { slot: Slot; pitch: number }[]
+{
+    const { request, low, high } = context;
+    const moved = motifShift(request, firstBar);
+    const marked = plans.flatMap((plan, offset) =>
+    {
+        const motif = plan.motif;
+        if (!motif) {return [];}
+        const starts = onsets(plan.cell);
+        return notes.filter(slot => slot.bar === firstBar + offset).flatMap(slot =>
+        {
+            const onset = slot.from?.onset ?? slot.start;
+            const note = motif.find((_, i) => (starts[i] ?? 0) <= onset && onset < (starts[i] ?? 0) + (motif[i]?.length ?? 0));
+            return note?.degree === null || note === undefined ? [] : [{ slot, pitch: motifPitch(request, note.degree, note.alter, moved) }];
+        });
+    });
+    const [head] = marked;
+    if (!head) {return [];}
+    const misfit = (octave: number): number => Math.abs(head.pitch + octave - start) + 4 * marked.reduce((sum, { pitch }) => sum + Math.max(0, pitch + octave - (high - 1)) + Math.max(0, low - pitch - octave), 0);
+    let best = 0;
+    for (let octave = -24; octave <= 120; octave += 12)
+    {
+        if (misfit(octave) < misfit(best)) {best = octave;}
+    }
+    return marked.map(({ slot, pitch }) => ({ slot, pitch: pitch + best }));
+}
+
 // The phrase's notes, walked up to `tries` times until enough of its moves are steps; null if no walk gets there.
 function walkPhrase(rules: Phrase, previous: number | null, leaptIn: number): number[] | null
 {
@@ -728,7 +855,7 @@ function walkPhrase(rules: Phrase, previous: number | null, leaptIn: number): nu
     {
         const walked = walk(rules, options, ways, previous, leaptIn);
         if (!walked) {return null;}
-        if (stepShare(walked, previous) >= 1 - rules.context.character.otherMoves) {return walked;}
+        if (stepShare(walked, previous) >= 1 - rules.otherMoves) {return walked;}
     }
     return null;
 }
@@ -742,7 +869,9 @@ export function generateMelody(request: MelodyRequest): MelodyNote[][]
 /** A melody for the request with its form and developments. */
 export function composeMelody(request: MelodyRequest): ComposedMelody
 {
-    const choices = request.bars.length === 8 || request.bars.length === 16 ? forms[request.bars.length] : [];
+    const all = request.bars.length === 8 || request.bars.length === 16 ? forms[request.bars.length] : [];
+    // A two-bar motif wants a form whose first phrase's second bar repeats or develops the first.
+    const choices = request.motif?.length === 2 ? all.filter(form => form.phrases[0]?.bars[1] === "x") : all;
     if (choices.length === 0) {throw new Error(`a melody wants 8 or 16 bars, not ${String(request.bars.length)}`);}
     const random = sequence(request.seed);
     // A melody with a phrase that no round fits begins again with the seed's next numbers.
@@ -761,11 +890,14 @@ interface Peak {
 }
 
 // The phrase's peak: where the phrase it repeats had it (in the first round), else on a strong note
-// of its first three bars, most often the third; with the note it had there, if it repeats one.
+// of its first three bars outside the motif, most often the third; with the note it had there, if it repeats one.
 function choosePeak(notes: readonly Slot[], plans: readonly BarPlan[], index: number, peaks: readonly Peak[], firstRound: boolean, random: () => number): { slot: Slot; echoed: number | null } | null
 {
     const firstBar = index * 4;
-    const candidates = notes.filter(slot => slot.bar < firstBar + 3 && slot.chords.length > 0 && !slot.cadence && !slot.half);
+    // Not in a bar that plays the motif, which keeps its own shape under the peak.
+    const strong = notes.filter(slot => slot.bar < firstBar + 3 && slot.chords.length > 0 && !slot.cadence && !slot.half);
+    const free = strong.filter(slot => !plans[slot.bar - firstBar]?.motif);
+    const candidates = free.length > 0 ? free : strong;
     for (const [offset, plan] of plans.entries())
     {
         const source = plan.source;
@@ -800,18 +932,36 @@ function characterOf(random: () => number): Character
     return { span: pick([14, 16, 16, 19], random), offset: Math.floor(random() * 7) - 3, leapCosts, otherMoves, repeatCost: pick([2, 3.5, 5], random) };
 }
 
+// The notes a tune may use: its character's span where its character puts it in the lead's range,
+// moved to fit the motif, if there is one.
+function windowOf(request: MelodyRequest, character: Character): [number, number]
+{
+    const middle = (request.range[0] + request.range[1]) / 2 + character.offset;
+    const low = Math.max(request.range[0], Math.round(middle - character.span / 2));
+    const high = Math.min(request.range[1], low + character.span);
+    return request.motif ? fitWindow(request, request.motif, low, high) : [low, high];
+}
+
+// The rhythm cell each of the A, B and C phrases states: the motif's first bar for A, if there is
+// one, and otherwise a cell of the style's, each different from the others.
+function phraseCells(request: MelodyRequest, random: () => number): Partial<Record<PhraseSpec["cell"], string>>
+{
+    const first = request.motif?.[0];
+    const texts: Partial<Record<PhraseSpec["cell"], string>> = first ? { A: motifCell(first) } : {};
+    for (const name of ["A", "B", "C"] as const) {texts[name] ??= chooseCell(request, random, Object.values(texts));}
+    return texts;
+}
+
 // One try at a whole melody in a form, or null when a phrase fits nothing.
 function compose(request: MelodyRequest, form: { name: string; phrases: readonly PhraseSpec[] }, random: () => number): ComposedMelody | null
 {
     const { bar: stepsPerBar } = meters[request.meter];
     const character = characterOf(random);
-    const middle = (request.range[0] + request.range[1]) / 2 + character.offset;
-    const low = Math.max(request.range[0], Math.round(middle - character.span / 2));
-    const high = Math.min(request.range[1], low + character.span);
-    const context: Context = { request, random, low, high, stepsPerBar, character };
+    const motif = request.motif;
+    const [low, high] = windowOf(request, character);
+    const context: Context = { request, random, low, high, stepsPerBar, character, motif };
 
-    const texts: Partial<Record<PhraseSpec["cell"], string>> = {};
-    for (const name of ["A", "B", "C"] as const) {texts[name] = chooseCell(request, random, Object.values(texts));}
+    const texts = phraseCells(request, random);
     const contourOf: Record<PhraseSpec["cell"], readonly number[]> = { A: pick(contours, random), B: pick(contours, random), C: pick(contours, random) };
     const plans: BarPlan[][] = [];
     const placed: Placed[][][] = [];
@@ -835,14 +985,23 @@ function compose(request: MelodyRequest, form: { name: string; phrases: readonly
         const { slot: peakSlot, echoed } = chosenPeak;
         peakSlot.peak = true;
         const peakList = peakNotes(context, peakSlot, kind, peakA);
-        const peakOrder = echoed === null ? peakList : [echoed, ...peakList.filter(note => note !== echoed)];
         const archStart = kind === "first" ? low + 4 + Math.floor(random() * 4) : kind === "contrast" ? peakA - 6 + Math.floor(random() * 4) : first ?? low + 3;
         const archEnd = archStart + Math.floor(random() * 5) - 2;
+        // A motif's phrase tries the peaks above the motif first, so the motif can sound as written.
+        const motifNotes = placeMotif(context, notes, phrasePlans, firstBar, archStart);
+        const motifTop = Math.max(-1, ...motifNotes.filter(({ slot }) => slot !== peakSlot).map(({ pitch }) => pitch));
+        const peakOrder = [...echoed === null ? [] : [echoed], ...peakList.filter(note => note !== echoed && note > motifTop), ...peakList.filter(note => note !== echoed && note <= motifTop)];
         markSources(context, phrasePlans, notes, index, placed);
         for (const peak of peakOrder)
         {
             aim(notes, phrasePlans, contourOf[spec.cell], peakSlot, firstBar, stepsPerBar, [archStart, peak, archEnd]);
-            const chosen = walkPhrase({ context, notes, peak, final, first, escape: round >= strictRounds }, previous, leaptIn);
+            for (const { slot, pitch } of motifNotes)
+            {
+                slot.target = pitch;
+                slot.targetWeight = motifPull;
+            }
+            const otherMoves = phrasePlans.some(plan => plan.motif) ? Math.min(1, character.otherMoves + motifMoves) : character.otherMoves;
+            const chosen = walkPhrase({ context, notes, peak, final, first, escape: round >= strictRounds, otherMoves }, previous, leaptIn);
             if (chosen)
             {
                 if (kind === "first") {peakA = peak;}
