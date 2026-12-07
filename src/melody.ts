@@ -860,7 +860,7 @@ function walkPhrase(rules: Phrase, previous: number | null, leaptIn: number): nu
     return null;
 }
 
-/** A melody for the request: per bar, its notes and rests. Throws only when no notes meet the rules, which the check rules out for 1,000 seeds on every block. */
+/** A melody for the request: per bar, its notes and rests. Throws only when no notes meet the rules, which the data check rules out over its seeds on every block. */
 export function generateMelody(request: MelodyRequest): MelodyNote[][]
 {
     return composeMelody(request).bars;

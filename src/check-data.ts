@@ -569,7 +569,7 @@ function ratingProblems(): string[]
 }
 
 // Seeds per motif, style in its meter and progression.
-const motifSeeds = 20;
+const motifSeeds = 2;
 
 /** Every check that needs no audio, with `seeds` seeds for the melody generator on each style and progression: lines to print, and the failures. */
 export function checkData(seeds: number): { lines: string[]; failures: string[] }

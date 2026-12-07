@@ -1,6 +1,7 @@
 import type { Style } from "../recipe.ts";
 import type { Overtone } from "../score.ts";
 import { ambientCells, chiptuneCells, cosyCells, folkCells, townCells, waltzCells } from "./rhythms.ts";
+import { moreStyles } from "./styles-2.ts";
 
 // Each style is the instruments, mix and accompaniment of one lab tune, so its reference recipe
 // plays that tune again; a register's top sometimes sits where it does to make a bar fall back to
@@ -209,5 +210,5 @@ const cosyGuitar: Style = {
     ],
 };
 
-/** Every style, by id, in the music lab's order. */
-export const styles: readonly Style[] = [chiptune, medievalFolk, musicBoxWaltz, town, ambient, cosyGuitar];
+/** Every style, by id: the six lab styles in the music lab's order, then the second set (styles-2.ts). */
+export const styles: readonly Style[] = [chiptune, medievalFolk, musicBoxWaltz, town, ambient, cosyGuitar, ...moreStyles];
