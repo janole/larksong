@@ -42,6 +42,7 @@ The three layers stay apart: instruments (how a note sounds), tunes (which notes
 - `src/random.ts`: the seeded stream behind every bit of noise and every generated melody, so a score renders the same every time and a seed always gives the same tune.
 - `src/library/`: the tunes as scores, one file each, listed in `index.ts`. `bars.ts` holds the helpers that spell accompaniments out from chord names. `trims.json` holds each tune's trim, as `larksong.level()` measures it in the page.
 - `tools/check-data.mjs`: the data check, in Node.
+- `faceplate.css`: shared LS-80 chassis, inset glass, legends, key banks, lamps and faders. The Workshop reserves a dial mount beside Play.
 - `src/main.ts`, `index.html`, `style.css`: the page, with its two views: the library and the workshop (see below). `src/console-screen.ts` draws the workshop console's screen with `src/dots.ts`, a dot-matrix display on a canvas, and `src/style-icons.ts` holds an icon per style for its keys.
 - `src/workshop.ts`: the workshop's rules: the parts of a recipe, the written melodies that fit a style and a progression, rolling some parts while keeping the others, and a rolled tune written out as a library file. `src/workshop-view.ts` holds its controls on the console: the part keys and locks, the style keys, the sliders and the melody fields.
 - `src/ratings.ts`: the listener's verdicts (keep, maybe or drop, with a remark): stored in `localStorage`, and written to and read from the export text.
