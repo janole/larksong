@@ -503,6 +503,8 @@ body.console .verdicts-dialog { color-scheme: dark; }
 .sp-fields .sp-item { inline-size: 14rem; }
 .sp-fields .cs-field { inline-size: 100%; }
 .sp-glass { max-inline-size: 30rem; }
+.sp-screen { max-inline-size: 60rem; }
+.sp-screen .cs-frame { block-size: 15rem; }
 .sp-slots { display: flex; flex-wrap: wrap; align-items: start; gap: var(--cs-space-13); }
 .sp-slot { display: grid; gap: var(--cs-space-11); padding: var(--cs-space-9); border-radius: var(--cs-radius-8); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cs-edge) 60%, transparent), inset 0 2px 0 color-mix(in srgb, var(--cs-highlight) 60%, transparent); }
 .sp-slot .sp-title { margin: 0; }
