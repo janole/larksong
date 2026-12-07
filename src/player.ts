@@ -162,6 +162,8 @@ export class Player
     private playing: Playing | null = null;
     private timer = 0;
     private volume = 1;
+    private meters: AnalyserNode[] = [];
+    private readonly samples = new Float32Array(1024);
 
     /** The score now playing, if any. */
     get score(): Score | null
@@ -177,6 +179,15 @@ export class Player
             this.context = new AudioContext();
             this.master = makeMaster(this.context);
             this.master.gain.value = this.volume;
+            const splitter = new ChannelSplitterNode(this.context, { numberOfOutputs: 2 });
+            this.master.connect(splitter);
+            const made = this.context;
+            this.meters = [0, 1].map(channel =>
+            {
+                const meter = new AnalyserNode(made, { fftSize: 1024 });
+                splitter.connect(meter, channel);
+                return meter;
+            });
         }
         const context = this.context;
         void context.resume();
@@ -200,6 +211,18 @@ export class Player
     {
         this.volume = value;
         if (this.context && this.master) {this.master.gain.setTargetAtTime(value, this.context.currentTime, 0.02);}
+    }
+
+    /** The peak level of the left and right output over the last few milliseconds, 1 at full scale; empty before the first play. */
+    levels(): number[]
+    {
+        return this.meters.map(meter =>
+        {
+            meter.getFloatTimeDomainData(this.samples);
+            let peak = 0;
+            for (const sample of this.samples) {peak = Math.max(peak, Math.abs(sample));}
+            return peak;
+        });
     }
 
     /** How far into the loop the tune now sounds, from 0 to just under 1, or null when stopped. */

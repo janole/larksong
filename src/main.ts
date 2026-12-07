@@ -7,6 +7,7 @@
 
 import { blocks } from "./blocks/index.ts";
 import { inspect, level, levelStyleTrims, levelTrim, renderCheck, targetRms } from "./check.ts";
+import { ConsoleScreen } from "./console-screen.ts";
 import { library } from "./library/index.ts";
 import { auditions } from "./machines/auditions.ts";
 import { machines, onMachine } from "./machines/index.ts";
@@ -58,6 +59,15 @@ const ui = {
     library: element("#library", HTMLElement),
     workshop: element("#workshop", HTMLElement),
     rollAll: element("#roll-all", HTMLButtonElement),
+    wsPlay: element("#ws-play", HTMLButtonElement),
+    wsName: element("#ws-name", HTMLElement),
+    wsFacts: element("#ws-facts", HTMLElement),
+    wsState: element("#ws-state", HTMLElement),
+    wsVolume: element("#ws-volume", HTMLInputElement),
+    wsRemark: element("#ws-remark", HTMLInputElement),
+    wsVerdicts: element("#ws-verdicts", HTMLButtonElement),
+    meterLeft: element("#ws-meter-l", HTMLElement),
+    meterRight: element("#ws-meter-r", HTMLElement),
     recipeLink: element("#recipe-link", HTMLElement),
     copyLink: element("#copy-link", HTMLButtonElement),
     openEntry: element("#open-entry", HTMLButtonElement),
@@ -70,7 +80,16 @@ const ui = {
     copyEntry: element("#copy-entry", HTMLButtonElement),
 };
 const viewButtons = [...document.querySelectorAll<HTMLButtonElement>(".view")];
-const verdictButtons = [...ui.rate.querySelectorAll<HTMLButtonElement>(".verdict")];
+// The library's panel and the workshop's console each have verdict keys, a remark and a volume, kept in step.
+const verdictButtons = [...document.querySelectorAll<HTMLButtonElement>("button[data-verdict]")];
+const remarks = [ui.remark, ui.wsRemark];
+const volumes = [ui.volume, ui.wsVolume];
+const meterSegments = [ui.meterLeft, ui.meterRight].map(meter =>
+{
+    const segments = Array.from({ length: 16 }, () => document.createElement("i"));
+    meter.append(...segments);
+    return segments;
+});
 
 const styles = [...new Set(library.map(score => score.style))];
 let styleFilter: string | null = null;
@@ -87,6 +106,7 @@ let view: "library" | "workshop" = "library";
 // The workshop's tune, compiled at its style's trim.
 let workshopScore: Score | null = null;
 const workshop = new WorkshopControls(blocks, setRecipe);
+const screen = new ConsoleScreen(element("#ws-roll", HTMLCanvasElement), element("#ws-counter", HTMLCanvasElement), element("#ws-frame", HTMLElement));
 
 /** The tune in hand: the one playing, else the one selected in the view on screen. */
 function inHand(): Score | null
@@ -249,7 +269,7 @@ function update(): void
         showRating(row, ratings.get(score.id));
     }
     const shown = inHand();
-    if (shown && shown !== shownInPanel)
+    if (shown && shown !== shownInPanel && view === "library")
     {
         ui.roll.hidden = false;
         drawRoll(ui.rollCanvas, shown, true);
@@ -266,9 +286,38 @@ function update(): void
         ui.facts.textContent = `${shown.style}, ${shown.key}, ${String(shown.tempo)} BPM in ${shown.meter}. ${shown.blurb}`;
         document.title = `${shown.name} · Larksong`;
     }
+    if (view === "workshop") {showConsole(shown, playing);}
     showPanelRating(shown);
     showEntryButton();
     if (!playing) {ui.bar.textContent = shown ? `${String(shown.bars)} bars, ${length(shown)}` : "";}
+}
+
+// The console's screen and transport, for the tune in hand.
+function showConsole(shown: Score | null, playing: Score | null): void
+{
+    screen.show(shown);
+    ui.wsPlay.disabled = shown === null;
+    ui.wsPlay.setAttribute("aria-label", playing ? `Stop ${playing.name}` : shown ? `Play ${shown.name}` : "Play");
+    ui.wsPlay.dataset.state = playing ? "play" : "stop";
+    ui.wsState.dataset.state = playing ? "play" : "stop";
+    ui.wsName.textContent = shown?.name ?? "No tune yet";
+    ui.wsFacts.textContent = shown ? `${shown.style}, ${shown.key}, ${String(shown.tempo)} BPM in ${shown.meter}` : "";
+    ui.wsFacts.title = shown?.blurb ?? "";
+    if (!playing)
+    {
+        screen.paint(null);
+        showMeters([]);
+    }
+}
+
+// Lights the output meters' segments for the left and right peak levels.
+function showMeters(peaks: readonly number[]): void
+{
+    meterSegments.forEach((segments, channel) =>
+    {
+        const lit = Math.round(Math.min(1, (peaks[channel] ?? 0) / 0.6) * segments.length);
+        segments.forEach((segment, index) => { segment.classList.toggle("on", index < lit); });
+    });
 }
 
 // A workshop tune exports as a library entry once it is kept.
@@ -284,10 +333,17 @@ function showPanelRating(shown: Score | null): void
 {
     ui.rate.hidden = shown === null;
     const rating = shown ? ratings.get(shown.id) : undefined;
-    for (const button of verdictButtons) {button.setAttribute("aria-pressed", String(button.dataset.verdict === rating?.verdict));}
-    ui.remark.disabled = rating === undefined;
-    ui.remark.placeholder = rating ? "Remark (R)" : "Pick keep, maybe or drop for a remark";
-    if (document.activeElement !== ui.remark) {ui.remark.value = rating?.remark ?? "";}
+    for (const button of verdictButtons)
+    {
+        button.setAttribute("aria-pressed", String(button.dataset.verdict === rating?.verdict));
+        button.disabled = shown === null;
+    }
+    for (const remark of remarks)
+    {
+        remark.disabled = rating === undefined;
+        remark.placeholder = rating ? "Remark (R)" : "Pick keep, maybe or drop for a remark";
+        if (document.activeElement !== remark) {remark.value = rating?.remark ?? "";}
+    }
     ui.unratedFirst.setAttribute("aria-pressed", String(unratedFirst));
 }
 
@@ -318,12 +374,12 @@ function rate(verdict: Verdict): void
     update();
 }
 
-function setRemark(): void
+function setRemark(remark: HTMLInputElement): void
 {
     const score = inHand();
     const rating = score ? ratings.get(score.id) : undefined;
     if (!score || !rating) {return;}
-    ratings.set(score.id, { ...rating, remark: oneLine(ui.remark.value) });
+    ratings.set(score.id, { ...rating, remark: oneLine(remark.value) });
     store();
     update();
 }
@@ -426,6 +482,7 @@ function recipeFromLink(link: string): void
 function setView(next: "library" | "workshop"): void
 {
     view = next;
+    document.body.classList.toggle("console", next === "workshop");
     ui.library.hidden = next !== "library";
     ui.workshop.hidden = next !== "workshop";
     for (const button of viewButtons) {button.setAttribute("aria-pressed", String(button.dataset.view === next));}
@@ -502,7 +559,11 @@ function step(by: number, start: boolean): void
 function setVolume(value: number): void
 {
     const clamped = Math.min(1.5, Math.max(0, value));
-    ui.volume.value = String(clamped);
+    for (const volume of volumes)
+    {
+        volume.value = String(clamped);
+        volume.style.setProperty("--f", String(clamped / 1.5));
+    }
     player.setVolume(clamped);
     try
     {
@@ -546,22 +607,27 @@ function fromHash(): void
 }
 
 ui.play.addEventListener("click", playOrStop);
-ui.volume.addEventListener("input", () => { setVolume(Number(ui.volume.value)); });
+for (const volume of volumes) {volume.addEventListener("input", () => { setVolume(Number(volume.value)); });}
+ui.wsPlay.addEventListener("click", playOrStop);
+ui.wsVerdicts.addEventListener("click", openVerdicts);
 ui.search.addEventListener("input", renderTunes);
 for (const button of verdictButtons)
 {
     const verdict = verdicts.find(entry => entry === button.dataset.verdict);
     if (verdict) {button.addEventListener("click", () => { rate(verdict); });}
 }
-ui.remark.addEventListener("input", setRemark);
-ui.remark.addEventListener("keydown", event =>
+for (const remark of remarks)
 {
-    if (event.key === "Enter" || event.key === "Escape")
+    remark.addEventListener("input", () => { setRemark(remark); });
+    remark.addEventListener("keydown", event =>
     {
-        ui.remark.blur();
-        event.preventDefault();
-    }
-});
+        if (event.key === "Enter" || event.key === "Escape")
+        {
+            remark.blur();
+            event.preventDefault();
+        }
+    });
+}
 ui.unratedFirst.addEventListener("click", toggleUnratedFirst);
 ui.openVerdicts.addEventListener("click", openVerdicts);
 ui.copyVerdicts.addEventListener("click", () => { void copyVerdicts(); });
@@ -619,7 +685,11 @@ const commonKeys: Readonly<Record<string, () => void>> = {
     y: () => { rate("keep"); },
     m: () => { rate("maybe"); },
     d: () => { rate("drop"); },
-    r: () => { if (!ui.remark.disabled) {ui.remark.focus();} },
+    r: () =>
+    {
+        const remark = view === "workshop" ? ui.wsRemark : ui.remark;
+        if (!remark.disabled) {remark.focus();}
+    },
     e: openVerdicts,
     w: () => { setView(view === "library" ? "workshop" : "library"); },
 };
@@ -660,9 +730,12 @@ function styleKey(key: string): boolean
 function ownKey(event: KeyboardEvent): boolean
 {
     const target = event.target;
-    if (ui.dialog.open || ui.entryDialog.open || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {return true;}
-    // A focused button answers Enter with its own click, and a focused select the arrows and letters.
-    return (event.key === "Enter" && target instanceof HTMLButtonElement) || (target instanceof HTMLSelectElement && event.key !== "Escape");
+    if (ui.dialog.open || ui.entryDialog.open || target instanceof HTMLTextAreaElement) {return true;}
+    // A focused slider keeps the keys that move it; the page's letters and digits still work.
+    if (target instanceof HTMLInputElement) {return target.type !== "range" || /^(Arrow|Page|Home|End)/.test(event.key);}
+    // A focused button answers Enter with its own click (a style key Space too), and a focused select the arrows and letters.
+    const radio = target instanceof HTMLElement && target.getAttribute("role") === "radio";
+    return (event.key === "Enter" && target instanceof HTMLButtonElement) || (event.key === " " && radio) || (target instanceof HTMLSelectElement && event.key !== "Escape");
 }
 
 document.addEventListener("keydown", event =>
@@ -690,7 +763,7 @@ function fitStage(): void
 
 window.addEventListener("resize", () =>
 {
-    if (shownInPanel) {drawRoll(ui.rollCanvas, shownInPanel, true);}
+    if (shownInPanel && view === "library") {drawRoll(ui.rollCanvas, shownInPanel, true);}
     fitStage();
 });
 
@@ -705,6 +778,11 @@ function frame(): void
         ui.rollBar.style.left = `${String(bar / score.bars * 100)}%`;
         ui.rollBar.style.width = `${String(100 / score.bars)}%`;
         ui.bar.textContent = `Bar ${String(bar + 1)} of ${String(score.bars)}`;
+        if (view === "workshop")
+        {
+            screen.paint(progress);
+            showMeters(player.levels());
+        }
     }
     requestAnimationFrame(frame);
 }

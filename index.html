@@ -91,49 +91,101 @@
         </footer>
         </section>
         <section id="workshop" class="workshop" aria-label="Workshop" hidden>
-            <div class="workshop-head">
-                <button id="roll-all" class="roll-all" type="button" title="Roll every part that isn't locked (X)">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.6"/><circle cx="16" cy="8" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="8" cy="16" r="1.6"/><circle cx="16" cy="16" r="1.6"/></svg>
-                    Roll the tune <kbd>X</kbd>
-                </button>
-                <p class="workshop-hint">Pick each part, or roll it with its die. A lock keeps a part when the tune is rolled.</p>
-            </div>
-            <div class="parts">
-                <div class="part" data-part="style">
-                    <label for="part-style">Style</label>
-                    <div class="part-control"><select id="part-style"></select></div>
-                </div>
-                <div class="part" data-part="progression">
-                    <label for="part-progression">Progression</label>
-                    <div class="part-control"><select id="part-progression"></select></div>
-                </div>
-                <div class="part" data-part="key">
-                    <label for="part-key">Key</label>
-                    <div class="part-control"><select id="part-key"></select> <span id="key-mode" class="part-note"></span></div>
-                </div>
-                <div class="part" data-part="tempo">
-                    <label for="part-tempo">Tempo</label>
-                    <div class="part-control"><input id="part-tempo" type="range" step="1"> <output id="tempo-value" for="part-tempo" class="part-note"></output></div>
-                </div>
-                <div class="part" data-part="melody">
-                    <label for="part-melody">Melody</label>
-                    <div class="part-control">
-                        <select id="part-melody"></select>
-                        <span id="seed-controls" class="seed-controls">
-                            <input id="part-seed" class="seed" type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Seed, in base 36">
-                            <select id="part-density" aria-label="Density"></select>
-                            <select id="part-motif" aria-label="Motif" title="A hand-written motif the melody begins with and develops"></select>
-                        </span>
+            <div class="cs-shadow"><div class="cs-cast" aria-hidden="true"></div><div class="cs"><div class="cs-face">
+                <header class="cs-top">
+                    <span class="cs-stripes" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="cs-name">Larksong</span>
+                    <span class="cs-vents" aria-hidden="true"></span>
+                    <span class="cs-badge" aria-hidden="true">LS-80</span>
+                    <div class="cs-sub"><span>Tune workshop</span></div>
+                </header>
+
+                <div class="cs-main">
+                    <div class="cs-left">
+                        <div class="cs-bezel" aria-hidden="true"><div class="cs-glass">
+                            <span class="cs-h">Output</span>
+                            <div class="cs-meter"><span>L</span><div class="cs-segs" id="ws-meter-l"></div></div>
+                            <div class="cs-meter"><span>R</span><div class="cs-segs" id="ws-meter-r"></div></div>
+                        </div></div>
+                        <label class="cs-volume">
+                            <span class="cs-silk">Volume</span>
+                            <input id="ws-volume" class="cs-range" type="range" min="0" max="1.5" step="0.01" value="1">
+                        </label>
+                        <div class="cs-bezel cs-grow"><div class="cs-glass cs-link">
+                            <span class="cs-h">Recipe</span>
+                            <code id="recipe-link" class="cs-recipe"></code>
+                            <div class="cs-soft-row">
+                                <button id="copy-link" type="button" class="cs-soft" title="Copy a link that opens this tune (C)">Copy link</button>
+                                <button id="open-entry" type="button" class="cs-soft">Library entry</button>
+                            </div>
+                            <p id="workshop-status" class="cs-status-line" role="status"></p>
+                        </div></div>
+                    </div>
+
+                    <div class="cs-bezel cs-hero"><div class="cs-glass">
+                        <div class="cs-bar">
+                            <nav class="cs-tabs" aria-label="Page">
+                                <button type="button" class="view" data-view="workshop" aria-pressed="true" title="Workshop (W switches)">Workshop</button>
+                                <button type="button" class="view" data-view="library" aria-pressed="false" title="Library (W switches)">Library</button>
+                            </nav>
+                            <span class="cs-lamp-play" id="ws-state" aria-hidden="true"></span>
+                            <canvas id="ws-counter" class="cs-counter" aria-hidden="true"></canvas>
+                        </div>
+                        <div class="cs-frame" id="ws-frame"><canvas id="ws-roll" role="img"></canvas></div>
+                        <div class="cs-strip">
+                            <div class="cs-now"><b id="ws-name">Rolling…</b><span id="ws-facts"></span></div>
+                            <div class="cs-transport" role="group" aria-label="Transport">
+                                <button type="button" class="cs-tkey" id="ws-play" aria-label="Play" title="Play or stop (Space)"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="5.5" width="13" height="13"/></svg></button>
+                            </div>
+                        </div>
+                    </div></div>
+
+                    <div class="cs-right">
+                        <div class="cs-rollrow">
+                            <span class="cs-lamp" id="ws-lamp" aria-hidden="true"></span>
+                            <button id="roll-all" class="cs-key cs-go" type="button" title="Roll every part that isn't locked (X)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 1 7.9 5.3l1.6-.9-.6 5.6-5-2.5 1.8-1A6 6 0 0 0 6.6 9.3L4.3 8.2A8.5 8.5 0 0 1 12 3.5zM12 20.5a8.5 8.5 0 0 1-7.9-5.3l-1.6.9.6-5.6 5 2.5-1.8 1a6 6 0 0 0 11.1.7l2.3 1.1A8.5 8.5 0 0 1 12 20.5z"/></svg>Roll all <kbd>X</kbd></button>
+                        </div>
+                        <div class="cs-marks" role="group" aria-label="Verdict on this tune">
+                            <button type="button" class="cs-key" data-verdict="keep" aria-pressed="false" title="Keep (Y)"><span class="cs-led"></span>Keep</button>
+                            <button type="button" class="cs-key" data-verdict="maybe" aria-pressed="false" title="Maybe (M)"><span class="cs-led"></span>Maybe</button>
+                            <button type="button" class="cs-key" data-verdict="drop" aria-pressed="false" title="Drop (D)"><span class="cs-led"></span>Drop</button>
+                        </div>
+                        <div class="cs-field cs-remark"><input id="ws-remark" type="text" maxlength="200" placeholder="Remark (R)" aria-label="Remark on this tune" autocomplete="off" spellcheck="false"></div>
+                        <button id="ws-verdicts" type="button" class="cs-key cs-small" title="Export or import verdicts (E)">Verdicts</button>
                     </div>
                 </div>
-            </div>
-            <div class="recipe-bar">
-                <code id="recipe-link" class="recipe-link"></code>
-                <button id="copy-link" type="button" class="toggle" title="Copy a link that opens this tune (C)">Copy link</button>
-                <button id="open-entry" type="button" class="toggle">Library entry</button>
-            </div>
-            <p id="workshop-status" class="dialog-status" role="status"></p>
-            <footer class="keys">
+
+                <div class="cs-mid">
+                    <div class="cs-parts" id="ws-parts" role="group" aria-label="Roll or lock one part"></div>
+                    <div class="cs-bay">
+                        <div class="cs-field cs-select"><label for="ws-melody" class="cs-lab">Melody</label><select id="ws-melody"></select></div>
+                        <div class="cs-field"><label for="ws-seed" class="cs-lab">Seed</label><input id="ws-seed" type="text" maxlength="7" spellcheck="false" autocomplete="off"></div>
+                        <button type="button" class="cs-dice" id="ws-seed-roll" aria-label="Roll a new seed" title="Roll a new seed, keeping the density and the motif"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="4"/><g class="h"><circle cx="7.6" cy="7.6" r="1.9"/><circle cx="16.4" cy="7.6" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.6" cy="16.4" r="1.9"/><circle cx="16.4" cy="16.4" r="1.9"/></g></svg></button>
+                    </div>
+                    <div class="cs-box">
+                        <label class="cs-silk" for="ws-progression">Chords</label>
+                        <div class="cs-step">
+                            <div class="cs-field cs-select"><select id="ws-progression"></select></div>
+                            <button type="button" class="cs-key" id="ws-progression-prev" aria-label="Previous progression"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4 6 12l11 8z"/></svg></button>
+                            <button type="button" class="cs-key" id="ws-progression-next" aria-label="Next progression"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l11 8-11 8z"/></svg></button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="cs-low">
+                    <div>
+                        <span class="cs-silk" id="ws-styles-label">Style</span>
+                        <div class="cs-styles" id="ws-styles" role="radiogroup" aria-labelledby="ws-styles-label"></div>
+                    </div>
+                    <div class="cs-sliders">
+                        <div class="cs-srow"><label class="cs-silk" for="ws-tempo">Tempo</label><input id="ws-tempo" class="cs-range" type="range" step="1"><output for="ws-tempo" id="ws-tempo-out"></output></div>
+                        <div class="cs-srow"><label class="cs-silk" for="ws-tonic">Key</label><input id="ws-tonic" class="cs-range" type="range" min="0" max="11" step="1"><output for="ws-tonic" id="ws-tonic-out"></output></div>
+                        <div class="cs-srow"><label class="cs-silk" for="ws-density">Density</label><input id="ws-density" class="cs-range" type="range" min="0" max="2" step="1"><output for="ws-density" id="ws-density-out"></output></div>
+                        <div class="cs-srow"><label class="cs-silk" for="ws-motif">Motif</label><input id="ws-motif" class="cs-range" type="range" min="0" step="1"><output for="ws-motif" id="ws-motif-out"></output></div>
+                    </div>
+                </div>
+            </div></div></div>
+            <footer class="keys cs-keys">
                 <span><kbd>X</kbd> roll the tune</span>
                 <span><kbd>1</kbd>–<kbd>5</kbd> roll one part</span>
                 <span><kbd>Space</kbd> play or stop</span>
