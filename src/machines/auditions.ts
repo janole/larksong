@@ -1,5 +1,5 @@
 // One short score per machine voice (a kit counts as one), so each voice can be heard on its own,
-// levelled and held to the render check before machines put them into tunes.
+// levelled and held to the render check apart from the tunes the machines play with them.
 
 import type { Instrument, Score, Track, WrittenScore } from "../score.ts";
 import { c64 } from "./c64.ts";
@@ -19,14 +19,14 @@ const lines = {
     bells: "c6:8 g5:8 | a5:8 e5:8 | f5:8 c6:8 | b5:8 c6:8",
     bass: "c2:2 c3:2 c2:2 c3:2 a1:2 a2:2 a1:2 a2:2 | f1:2 f2:2 f1:2 f2:2 g1:2 g2:2 g1:2 g2:2 | c2:2 c3:2 c2:2 c3:2 e2:2 e3:2 e2:2 e3:2 | f1:2 f2:2 g1:2 g2:2 c2:4 _:4",
 };
-type Role = keyof typeof lines;
+type Line = keyof typeof lines;
 
-const sends: Readonly<Record<Role, Pick<Track, "room" | "echo" | "gate">>> = {
-    chords: { room: 0.25, gate: 0.95 },
-    held: { room: 0.3, gate: 0.98 },
-    lead: { room: 0.2, echo: 0.2 },
-    bells: { room: 0.3, echo: 0.15 },
-    bass: { room: 0.05, gate: 0.8 },
+const sends: Readonly<Record<Line, Pick<Track, "role" | "room" | "echo" | "gate">>> = {
+    chords: { role: "harmony", room: 0.25, gate: 0.95 },
+    held: { role: "pad", room: 0.3, gate: 0.98 },
+    lead: { role: "lead", room: 0.2, echo: 0.2 },
+    bells: { role: "lead", room: 0.3, echo: 0.15 },
+    bass: { role: "bass", room: 0.05, gate: 0.8 },
 };
 
 const kitBars = {
@@ -54,14 +54,14 @@ function audition(id: string, name: string, tracks: readonly Track[]): WrittenSc
     };
 }
 
-const voice = (id: string, name: string, instrument: Instrument, role: Role, extra: Partial<Track> = {}): WrittenScore =>
-    audition(id, name, [{ name, instrument, line: lines[role], ...sends[role], ...extra }]);
+const voice = (id: string, name: string, instrument: Instrument, line: Line, extra: Partial<Track> = {}): WrittenScore =>
+    audition(id, name, [{ name, instrument, line: lines[line], ...sends[line], ...extra }]);
 
 const kit = (id: string, name: string, drums: Readonly<Record<keyof typeof kitBars, Instrument>>): WrittenScore =>
     audition(id, name, [
-        { name: "kick", instrument: drums.kick, drum: kitBars.kick, room: 0.05 },
-        { name: "snare", instrument: drums.snare, drum: kitBars.snare, room: 0.15, pan: -0.1 },
-        { name: "hat", instrument: drums.hat, drum: kitBars.hat, room: 0.05, pan: 0.25 },
+        { name: "kick", role: "kick", instrument: drums.kick, drum: kitBars.kick, room: 0.05 },
+        { name: "snare", role: "snare", instrument: drums.snare, drum: kitBars.snare, room: 0.15, pan: -0.1 },
+        { name: "hat", role: "hat", instrument: drums.hat, drum: kitBars.hat, room: 0.05, pan: 0.25 },
     ]);
 
 const written: readonly WrittenScore[] = [
@@ -69,6 +69,7 @@ const written: readonly WrittenScore[] = [
     voice("dx7-bells", "DX7 · Bells", dx7.bells, "bells"),
     voice("dx7-brass", "DX7 · Brass", dx7.brass, "chords"),
     voice("dx7-bass", "DX7 · Bass", dx7.bass, "bass"),
+    voice("juno-lead", "Juno-106 · Lead", juno.lead, "lead", { chorus: junoChorus.one }),
     voice("juno-pad", "Juno-106 · Pad", juno.pad, "held", { chorus: junoChorus.two }),
     voice("juno-strings", "Juno-106 · Strings", juno.strings, "held", { chorus: junoChorus.one }),
     voice("juno-bass", "Juno-106 · Bass", juno.bass, "bass"),

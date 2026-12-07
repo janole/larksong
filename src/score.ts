@@ -248,8 +248,12 @@ export type Instrument =
     | AnalogInstrument
     | SidInstrument;
 
+/** What a track does in a tune, so a machine knows which of its voices plays it: the melody, chords, a bass, a held pad, a broken-chord or run figure, or one of the drums (perc for the rest, such as a tambourine). */
+export type Role = "lead" | "harmony" | "bass" | "pad" | "arp" | "kick" | "snare" | "hat" | "perc";
+
 interface TrackBase {
     name: string;
+    role: Role;
     instrument: Instrument;
     /** Stereo position from -1 (left) to 1 (right); centre by default. */
     pan?: number;

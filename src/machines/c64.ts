@@ -1,6 +1,7 @@
 // The Commodore 64's voices: its SID chip's pulse with width sweeps, ring modulation, hard sync,
 // the resonant filter, chords as fast arpeggios, and drums from noise and falling pitch.
 
+import type { Machine } from "../machine.ts";
 import type { Instrument } from "../score.ts";
 
 /** The C64's voices by name. */
@@ -32,3 +33,23 @@ export const c64 = {
     // High, short noise.
     hat: { kind: "sid", level: 0.15, wave: "noise", note: 96, attack: 0.001, decay: 0.02, sustain: 0, release: 0.02 },
 } satisfies Readonly<Record<string, Instrument>>;
+
+/** The C64 as a machine: the swept pulse lead, every chord as a fast arpeggio, the filtered bass and the noise drums, played nearly dry. */
+export const c64Machine: Machine = {
+    id: "c64",
+    name: "Commodore 64",
+    blurb: "the SID chip: a pulse lead with its width sweeping, every chord as a fast arpeggio, a filtered bass and noise drums, nearly dry.",
+    roomSeconds: 0.8,
+    wet: 0.3,
+    parts: {
+        lead: { instrument: c64.lead },
+        harmony: { instrument: c64.arp, gain: 0.8 },
+        arp: { instrument: c64.arp, gain: 0.75 },
+        pad: { instrument: c64.arp, gain: 0.6 },
+        bass: { instrument: c64.bass },
+        kick: { instrument: c64.kick },
+        snare: { instrument: c64.snare },
+        hat: { instrument: c64.hat },
+        perc: { instrument: c64.hat, gain: 0.8 },
+    },
+};

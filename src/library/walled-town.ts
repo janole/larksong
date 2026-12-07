@@ -25,7 +25,7 @@ export const walledTown: WrittenScore = {
     echo: { steps: 3, feedback: 0.3 },
     tracks: [
         {
-            name: "ocarina", instrument: { kind: "flute", level: 0.15, harmonics: [1, 0.08, 0.14, 0.02], breath: 0.03, vibrato: 7 }, room: 0.3, gate: 0.9,
+            name: "ocarina", role: "lead", instrument: { kind: "flute", level: 0.15, harmonics: [1, 0.08, 0.14, 0.02], breath: 0.03, vibrato: 7 }, room: 0.3, gate: 0.9,
             line: [
                 "c5:2 f5:2 a5:4 g5:2 f5:2 a5:4", "g5:6 e5:2 c5:4 e5:2 g5:2", "f5:2 a5:2 d6:4 c6:2 a5:2 f5:4", "d5:2 f5:2 bb5:4 g5:2 e5:2 c5:4",
                 "c5:2 f5:2 a5:4 g5:2 f5:2 c6:4", "c6:3 bb5:1 g5:4 e5:2 g5:2 c6:4", "d6:4 bb5:2 f5:2 e5:2 g5:2 bb5:2 g5:2", "f5:8 _:4 c5:2 f5:2",
@@ -33,12 +33,12 @@ export const walledTown: WrittenScore = {
                 "d6:4 bb5:2 f5:2 d6:4 f6:4", "c6:2 a5:2 f5:2 c5:2 f5:2 a5:2 c6:4", "bb5:2 g5:2 d5:2 g5:2 e5:2 g5:2 bb5:2 g5:2", "f5:10 _:6",
             ].join("|"),
         },
-        { name: "pizzicato", instrument: { kind: "pluck", level: 0.28, bright: 0.45, ring: 0.5, damp: true }, room: 0.25, pan: -0.25, gate: 1, line: seq(progression, pizzicato) },
-        { name: "bass", instrument: { kind: "pluck", level: 0.42, bright: 0.25, ring: 0.9, damp: true }, room: 0.08, gate: 0.8, line: seq(progression, bass) },
+        { name: "pizzicato", role: "harmony", instrument: { kind: "pluck", level: 0.28, bright: 0.45, ring: 0.5, damp: true }, room: 0.25, pan: -0.25, gate: 1, line: seq(progression, pizzicato) },
+        { name: "bass", role: "bass", instrument: { kind: "pluck", level: 0.42, bright: 0.25, ring: 0.9, damp: true }, room: 0.08, gate: 0.8, line: seq(progression, bass) },
         {
-            name: "harp", instrument: { kind: "pluck", level: 0.2, bright: 0.8, ring: 1.6 }, room: 0.4, pan: 0.3,
+            name: "harp", role: "arp", instrument: { kind: "pluck", level: 0.2, bright: 0.8, ring: 1.6 }, room: 0.4, pan: 0.3,
             line: [...rest, "_:8 c4:1 f4:1 a4:1 c5:1 f5:1 a5:1 c6:2", ...rest, "_:8 f4:1 a4:1 c5:1 f5:1 a5:1 c6:1 f6:2"].join("|"),
         },
-        { name: "tambourine", instrument: { kind: "hit", level: 0.08, frequency: 6500, decay: 0.03, attack: 0.003 }, pan: 0.25, room: 0.1, drum: ["..3.7.3...3.7.3."] },
+        { name: "tambourine", role: "perc", instrument: { kind: "hit", level: 0.08, frequency: 6500, decay: 0.03, attack: 0.003 }, pan: 0.25, room: 0.1, drum: ["..3.7.3...3.7.3."] },
     ],
 };

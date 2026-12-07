@@ -21,7 +21,7 @@ export const overTheLogBridge: WrittenScore = {
     echo: { steps: 3, feedback: 0.3 },
     tracks: [
         {
-            name: "flute", instrument: { kind: "flute", level: 0.2 }, room: 0.35, pan: 0.1, gate: 0.92,
+            name: "flute", role: "lead", instrument: { kind: "flute", level: 0.2 }, room: 0.35, pan: 0.1, gate: 0.92,
             line: [
                 "d5:4 e5:2 f5:4 a5:2", "g5:6 e5:4 c5:2", "d5:4 f5:2 a5:4 g5:2", "e5:8 _:2 a4:2",
                 "d5:4 e5:2 f5:4 a5:2", "c6:6 g5:4 e5:2", "d5:2 g5:2 b5:2 a5:4 g5:2", "f5:2 e5:2 d5:8",
@@ -29,9 +29,9 @@ export const overTheLogBridge: WrittenScore = {
                 "a5:4 c6:2 a5:4 f5:2", "b5:4 d6:2 b5:4 g5:2", "a5:2 g5:2 e5:2 c5:2 e5:2 g5:2", "d5:10 _:2",
             ].join("|"),
         },
-        { name: "lute", instrument: { kind: "pluck", level: 0.26, bright: 0.55, ring: 1.3 }, room: 0.18, pan: -0.25, line: seq(progression, lute) },
-        { name: "drone", instrument: { kind: "pad", level: 0.035, cutoff: 600, attack: 0.3 }, room: 0.2, gate: 1, line: seq(progression, drone) },
-        { name: "frame drum", instrument: { kind: "thump", level: 0.22, from: 110, to: 62, decay: 0.09, skin: 0.5 }, room: 0.12, drum: ["9.....6..4..", "9.....6.....", "9.....6..4..", "9.....6.4.5."] },
-        { name: "tambourine", instrument: { kind: "hit", level: 0.08, frequency: 6000, decay: 0.03, attack: 0.004 }, pan: 0.3, room: 0.1, drum: ["..5.5...5.5."] },
+        { name: "lute", role: "harmony", instrument: { kind: "pluck", level: 0.26, bright: 0.55, ring: 1.3 }, room: 0.18, pan: -0.25, line: seq(progression, lute) },
+        { name: "drone", role: "pad", instrument: { kind: "pad", level: 0.035, cutoff: 600, attack: 0.3 }, room: 0.2, gate: 1, line: seq(progression, drone) },
+        { name: "frame drum", role: "kick", instrument: { kind: "thump", level: 0.22, from: 110, to: 62, decay: 0.09, skin: 0.5 }, room: 0.12, drum: ["9.....6..4..", "9.....6.....", "9.....6..4..", "9.....6.4.5."] },
+        { name: "tambourine", role: "perc", instrument: { kind: "hit", level: 0.08, frequency: 6000, decay: 0.03, attack: 0.004 }, pan: 0.3, room: 0.1, drum: ["..5.5...5.5."] },
     ],
 };

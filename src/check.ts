@@ -8,6 +8,7 @@ import type { Meter, Mode } from "./harmony.ts";
 import { meters, modes, pitchClass, tonicName } from "./harmony.ts";
 import { library } from "./library/index.ts";
 import { auditions } from "./machines/auditions.ts";
+import { machines, onMachine } from "./machines/index.ts";
 import { compileScore } from "./notation.ts";
 import { stepOffset } from "./player.ts";
 import type { Progression, Recipe, WrittenMelody } from "./recipe.ts";
@@ -220,6 +221,7 @@ export function differences(a: Score, b: Score, allowed: Readonly<Partial<Record
         if (!other) {return;}
         const where = `track ${String(index + 1)} (${track.name})`;
         same(`${where} instrument`, track.instrument, other.instrument);
+        same(`${where} role`, track.role, other.role);
         same(`${where} mix`, [track.pan ?? 0, track.room ?? 0, track.echo ?? 0, track.gate ?? 0.9, track.chorus ?? null], [other.pan ?? 0, other.room ?? 0, other.echo ?? 0, other.gate ?? 0.9, other.chorus ?? null]);
         const barsB = bars(eventsB, index);
         const differing = bars(eventsA, index).flatMap((bar, i) => bar === barsB[i] ? [] : [i + 1]);
@@ -253,8 +255,14 @@ function degreeTerm(mode: Mode, semitones: number): string
     return term + (octave > 0 ? "'".repeat(octave) : ",".repeat(-octave));
 }
 
-/** Measures every library tune's trim, each style's (on its reference recipe) and each machine voice's (on its audition) and returns the three trim files, `src/library/trims.json`, `src/blocks/trims.json` and `src/machines/trims.json`, as text to paste in. A manual step, from the console of the built page. */
-export async function level(): Promise<{ library: string; blocks: string; machines: string }>
+/** Every library tune on every machine but the original, at its trim there (1 until levelled). */
+export function machineTunes(): Score[]
+{
+    return machines.filter(machine => machine.id !== "original").flatMap(machine => library.map(score => onMachine(score, machine.id)));
+}
+
+/** Measures every library tune's trim, each style's (on its reference recipe), each machine voice's (on its audition) and each library tune's on each machine, and returns the four trim files, `src/library/trims.json`, `src/blocks/trims.json`, `src/machines/trims.json` and `src/machines/tune-trims.json`, as text to paste in. A manual step, from the console of the built page. */
+export async function level(): Promise<{ library: string; blocks: string; machines: string; tunes: string }>
 {
     const round = (trim: number): number => Math.round(trim * 10_000) / 10_000;
     const tunes: Record<string, number> = {};
@@ -262,8 +270,17 @@ export async function level(): Promise<{ library: string; blocks: string; machin
     const styles = Object.fromEntries(Object.entries(await levelStyleTrims()).map(([id, trim]) => [id, round(trim)]));
     const voices: Record<string, number> = {};
     for (const score of auditions) {voices[score.id] = round(await levelTrim(score));}
-    const files = { library: `${JSON.stringify(tunes, null, 4)}\n`, blocks: `${JSON.stringify(styles, null, 4)}\n`, machines: `${JSON.stringify(voices, null, 4)}\n` };
-    console.log(`src/library/trims.json:\n${files.library}\nsrc/blocks/trims.json:\n${files.blocks}\nsrc/machines/trims.json:\n${files.machines}`);
+    // Each search starts from the tune's own trim, which is closer than 1.
+    const onMachines: Record<string, Record<string, number>> = {};
+    for (const machine of machines.filter(entry => entry.id !== "original"))
+    {
+        const trims: Record<string, number> = {};
+        for (const score of library) {trims[score.id] = round(await levelTrim({ ...onMachine(score, machine.id), trim: score.trim }));}
+        onMachines[machine.id] = trims;
+    }
+    const json = (data: unknown): string => `${JSON.stringify(data, null, 4)}\n`;
+    const files = { library: json(tunes), blocks: json(styles), machines: json(voices), tunes: json(onMachines) };
+    console.log(`src/library/trims.json:\n${files.library}\nsrc/blocks/trims.json:\n${files.blocks}\nsrc/machines/trims.json:\n${files.machines}\nsrc/machines/tune-trims.json:\n${files.tunes}`);
     return files;
 }
 
@@ -353,7 +370,8 @@ function judge(report: RenderReport & { difference?: number }, peak: number, onT
 
 /**
  * The render check, one render at a time so it stays light: every library tune, every style's
- * reference recipe in three keys and every machine voice's audition rendered twice (in level, no
+ * reference recipe in three keys, every machine voice's audition and every library tune on every
+ * machine rendered twice (in level, no
  * silent bar, trim on target, the same samples twice), and with `pairings` every pairing with a
  * stand-in melody once. A manual step, in no gate: run it from the console of the built page in
  * Chrome. Logs a line per tune as it goes.
@@ -383,7 +401,7 @@ export async function renderCheck(options: { pairings?: boolean } = {}): Promise
             record(report, judge(report, peakLimit, index === 0));
         }
     }
-    for (const score of auditions)
+    for (const score of [...auditions, ...machineTunes()])
     {
         const report = await inspect(score);
         record(report, judge(report, peakLimit, true));

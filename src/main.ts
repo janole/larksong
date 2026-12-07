@@ -9,6 +9,7 @@ import { blocks } from "./blocks/index.ts";
 import { inspect, level, levelStyleTrims, levelTrim, renderCheck, targetRms } from "./check.ts";
 import { library } from "./library/index.ts";
 import { auditions } from "./machines/auditions.ts";
+import { machines, onMachine } from "./machines/index.ts";
 import { Player } from "./player.ts";
 import type { Rating, Verdict } from "./ratings.ts";
 import { formatRatings, loadRatings, oneLine, parseRatings, saveRatings, verdicts } from "./ratings.ts";
@@ -723,11 +724,20 @@ function audition(id: string): void
     update();
 }
 
+/** Plays a library tune on a machine by their ids, from the console, until the page has a machine switch; the panel shows it like a tune. */
+function onMachineById(tune: string, machine: string): void
+{
+    const score = library.find(entry => entry.id === tune);
+    if (!score) {throw new Error(`No tune "${tune}"; try one of ${library.map(entry => entry.id).join(", ")}`);}
+    player.play(onMachine(score, machine));
+    update();
+}
+
 declare global
 {
     interface Window {
         /** For checks only. */
-        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; renderCheck: typeof renderCheck; levelStyleTrims: typeof levelStyleTrims; level: typeof level; blocks: typeof blocks; compile: typeof compile; decodeRecipe: typeof decodeRecipe; encodeRecipe: typeof encodeRecipe; rollRecipe: typeof rollRecipe; auditions: typeof auditions; audition: typeof audition };
+        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; renderCheck: typeof renderCheck; levelStyleTrims: typeof levelStyleTrims; level: typeof level; blocks: typeof blocks; compile: typeof compile; decodeRecipe: typeof decodeRecipe; encodeRecipe: typeof encodeRecipe; rollRecipe: typeof rollRecipe; auditions: typeof auditions; audition: typeof audition; machines: typeof machines; onMachine: typeof onMachine; playOn: typeof onMachineById };
     }
 }
-window.larksong = { library, measure, player, inspect, levelTrim, targetRms, renderCheck, levelStyleTrims, level, blocks, compile, decodeRecipe, encodeRecipe, rollRecipe, auditions, audition };
+window.larksong = { library, measure, player, inspect, levelTrim, targetRms, renderCheck, levelStyleTrims, level, blocks, compile, decodeRecipe, encodeRecipe, rollRecipe, auditions, audition, machines, onMachine, playOn: onMachineById };

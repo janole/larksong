@@ -23,7 +23,7 @@ export const mothlight: WrittenScore = {
     echo: { steps: 4, feedback: 0.25 },
     tracks: [
         {
-            name: "box", instrument: { kind: "struck", level: 0.2, partials: comb }, room: 0.45, echo: 0.12, pan: 0.15,
+            name: "box", role: "lead", instrument: { kind: "struck", level: 0.2, partials: comb }, room: 0.45, echo: 0.12, pan: 0.15,
             line: [
                 "b5:4 e6:4 d6:4", "c6:8 g5:4", "b5:4 d6:4 b5:4", "a5:8 f#5:4",
                 "g5:4 b5:4 e6:4", "g6:8 e6:4", "f#6:4 d6:4 a5:4", "b5:12",
@@ -31,8 +31,8 @@ export const mothlight: WrittenScore = {
                 "c6:4 e6:4 g6:4", "f#6:8 d6:4", "e6:12", "_:4 e5:4 g5:4",
             ].join("|"),
         },
-        { name: "box low", instrument: { kind: "struck", level: 0.075, partials: comb }, room: 0.35, pan: -0.2, line: seq(progression, low) },
-        { name: "pad", instrument: { kind: "pad", level: 0.035, cutoff: 800, attack: 0.8, release: 0.6 }, room: 0.4, gate: 1, line: seq(progression, pad) },
-        { name: "bass", instrument: { kind: "sub", level: 0.07 }, gate: 0.95, line: seq(progression, bass) },
+        { name: "box low", role: "harmony", instrument: { kind: "struck", level: 0.075, partials: comb }, room: 0.35, pan: -0.2, line: seq(progression, low) },
+        { name: "pad", role: "pad", instrument: { kind: "pad", level: 0.035, cutoff: 800, attack: 0.8, release: 0.6 }, room: 0.4, gate: 1, line: seq(progression, pad) },
+        { name: "bass", role: "bass", instrument: { kind: "sub", level: 0.07 }, gate: 0.95, line: seq(progression, bass) },
     ],
 };
