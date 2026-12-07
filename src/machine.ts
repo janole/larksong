@@ -1,7 +1,9 @@
 // A machine plays any tune in its own voices: each track's role (lead, harmony, bass, ...) picks
 // one of the machine's instruments, with an octave shift where its range needs one, and the
-// machine sets the room. A machine is data, like a score, so it can go into a link later.
+// machine sets the room. A track keeps only the automation lanes its new voice can move. A machine
+// is data, like a score, so it can go into a link later.
 
+import { laneParams } from "./expression.ts";
 import type { Chorus, Instrument, Role, Score, Track } from "./score.ts";
 
 /** What a machine plays one role with. */
@@ -35,15 +37,27 @@ function shiftLine(line: string, octaves: number): string
     return line.replaceAll(/\b([a-g][#b]?)(\d)\b/g, (_, name: string, octave: string) => `${name}${String(Number(octave) + octaves)}`);
 }
 
+// A track's lanes with the sends scaled by `wet` and only those the track can move, or none.
+function machineLanes(track: Track, wet: number): Pick<Track, "lanes">
+{
+    if (!track.lanes) {return {};}
+    const allowed = laneParams(track);
+    const lanes = track.lanes
+        .filter(lane => allowed.includes(lane.param))
+        .map(lane => lane.param === "room" || lane.param === "echo" ? { ...lane, points: lane.points.map(([bar, value]) => [bar, value * wet] as const) } : lane);
+    return { lanes };
+}
+
 // A track as the machine plays it: its role's voice if the machine has one, the sends scaled either way.
 function machineTrack(track: Track, part: MachinePart | undefined, wet: number): Track
 {
     const sends = { ...track.room === undefined ? {} : { room: track.room * wet }, ...track.echo === undefined ? {} : { echo: track.echo * wet } };
-    if (!part) {return { ...track, ...sends };}
+    if (!part) {return { ...track, ...sends, ...machineLanes(track, wet) };}
     const { chorus: _chorus, ...rest } = track;
     const instrument = { ...part.instrument, level: part.instrument.level * (part.gain ?? 1) };
     const notes = "line" in rest && part.octave ? { line: shiftLine(rest.line, part.octave) } : {};
-    return { ...rest, ...sends, instrument, ...notes, ...part.chorus ? { chorus: part.chorus } : {} };
+    const played: Track = { ...rest, ...sends, instrument, ...notes, ...part.chorus ? { chorus: part.chorus } : {} };
+    return { ...played, ...machineLanes(played, wet) };
 }
 
 /** A score played on a machine at the given trim: every track whose role the machine has a voice for takes it. A machine with no parts (the original) gives the score back as it is. */

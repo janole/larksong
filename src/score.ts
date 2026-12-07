@@ -251,6 +251,20 @@ export type Instrument =
 /** What a track does in a tune, so a machine knows which of its voices plays it: the melody, chords, a bass, a held pad, a broken-chord or run figure, or one of the drums (perc for the rest, such as a tambourine). */
 export type Role = "lead" | "harmony" | "bass" | "pad" | "arp" | "kick" | "snare" | "hat" | "perc";
 
+/**
+ * What an automation lane moves. On the track: "level" (a gain on top of the mix, 1 as written),
+ * "room" and "echo" (the send, in place of the track's) and "chorus" (the chorus's mix, in place of
+ * its own). In the voice, for the kinds that declare it (see expression.ts): "cutoff" (octaves above
+ * or below the filter as written) and "width" (added to the pulse's duty).
+ */
+export type LaneParam = "level" | "room" | "echo" | "chorus" | "cutoff" | "width";
+
+/** One parameter's curve over the bars: points of a bar position (0 is the first bar's start, `bars` the loop's end) and a value, straight lines between them, held before the first and after the last; every loop plays it again. */
+export interface Lane {
+    param: LaneParam;
+    points: readonly (readonly [bar: number, value: number])[];
+}
+
 interface TrackBase {
     name: string;
     role: Role;
@@ -264,6 +278,12 @@ interface TrackBase {
     gate?: number;
     /** A chorus before the pan; none by default. */
     chorus?: Chorus;
+    /** Seconds a note marked "~" takes to glide from the note before; 0.08 by default. */
+    glide?: number;
+    /** Seeded human timing: each note lands up to this many seconds early or late, the same on every run; none by default. At most 0.05. */
+    human?: number;
+    /** Automation lanes: parameters that move over the bars; none by default. */
+    lanes?: readonly Lane[];
 }
 
 /** A pitched track: bars in the notation of notation.ts, split by "|"; fewer bars than the score repeat. */

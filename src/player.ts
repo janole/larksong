@@ -3,10 +3,12 @@
 // drift. Notes are placed 1.5 s ahead, which keeps a background tab playing when the browser slows
 // its timers to one a second.
 
+import { laneSpan } from "./expression.ts";
+import type { NoteEvent } from "./notation.ts";
 import { compileScore } from "./notation.ts";
 import { sequence } from "./random.ts";
-import type { Chorus, Score } from "./score.ts";
-import { type ChordVoice, voice } from "./voices.ts";
+import type { Chorus, Lane, LaneParam, Score, Track } from "./score.ts";
+import { bendTime, type ChordVoice, type Curve, type NoteShape, voice } from "./voices.ts";
 
 const lookAhead = 1.5;
 const tickMs = 100;
@@ -88,9 +90,10 @@ function roomBuffer(sampleRate: number, seconds: number): AudioBuffer
 }
 
 // A chorus from `from` into `to`: on each side a copy through a delay swung by one triangle, in
-// opposite phase left and right. Returns the triangle, which runs until stopped.
-function chorus(context: BaseAudioContext, settings: Chorus, from: AudioNode, to: AudioNode, start: number): OscillatorNode
+// opposite phase left and right. Returns the triangle, which runs until stopped, and the copies' mix gains.
+function chorus(context: BaseAudioContext, settings: Chorus, from: AudioNode, to: AudioNode, start: number): { swing: OscillatorNode; mixes: AudioParam[] }
 {
+    const mixes: AudioParam[] = [];
     const merger = new ChannelMergerNode(context, { numberOfInputs: 2 });
     merger.connect(to);
     const swing = new OscillatorNode(context, { type: "triangle", frequency: settings.rate });
@@ -98,10 +101,34 @@ function chorus(context: BaseAudioContext, settings: Chorus, from: AudioNode, to
     {
         const delay = new DelayNode(context, { delayTime: settings.delay, maxDelayTime: 0.05 });
         swing.connect(new GainNode(context, { gain: sign * settings.depth })).connect(delay.delayTime);
-        from.connect(delay).connect(new GainNode(context, { gain: settings.mix })).connect(merger, 0, channel);
+        const mix = new GainNode(context, { gain: settings.mix });
+        mixes.push(mix.gain);
+        from.connect(delay).connect(mix).connect(merger, 0, channel);
     }
     swing.start(start);
-    return swing;
+    return { swing, mixes };
+}
+
+// Seconds a note's lane curves run on past its end, into its release.
+const curveTail = 1;
+// Glide time in seconds when a track sets none.
+const defaultGlide = 0.08;
+
+// How an event moves while it sounds: its glide or bend, fall and vibrato, and the curves of its track's voice lanes from `time` on.
+function noteShape(track: Track, event: NoteEvent, time: number, seconds: number, barTime: (bar: number) => number, timeBar: (time: number) => number, bars: number): NoteShape | undefined
+{
+    const shape: NoteShape = {};
+    if (event.glide !== undefined) {shape.slide = { semitones: event.glide, seconds: Math.min(track.glide ?? defaultGlide, seconds * 0.8) };}
+    if (event.bend !== undefined) {shape.slide = { semitones: -event.bend, seconds: bendTime(seconds) };}
+    if (event.fall !== undefined) {shape.fall = event.fall;}
+    if (event.vibrato) {shape.vibrato = true;}
+    for (const lane of track.lanes ?? [])
+    {
+        if (lane.param !== "cutoff" && lane.param !== "width") {continue;}
+        const curve: Curve = laneSpan(lane, bars, timeBar(time), timeBar(time + seconds + curveTail)).map(([bar, value]) => [Math.max(time, barTime(bar)), value]);
+        shape[lane.param] = curve;
+    }
+    return Object.keys(shape).length > 0 ? shape : undefined;
 }
 
 /** Starts a score on a context into `destination` with step 0 at audio time `start`, playing from step `from` on; nothing sounds until `schedule` is called. */
@@ -123,21 +150,66 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
     dark.connect(gain(score.echo.feedback, delay));
     dark.connect(bus);
     const swings: OscillatorNode[] = [];
+    // The parameters each track-level lane moves, laid out a loop at a time as the notes are placed.
+    const moved: { lane: Lane; params: AudioParam[] }[] = [];
     const inputs = score.tracks.map(track =>
     {
         const input = new GainNode(context, { gain: 1 });
+        const lane = (param: LaneParam): Lane | undefined => track.lanes?.find(entry => entry.param === param);
+        const level = lane("level");
+        // A level lane gets a gain of its own, apart from the input's, which a stop fades.
+        let out: AudioNode = input;
+        if (level)
+        {
+            const levelGain = new GainNode(context, { gain: 1 });
+            input.connect(levelGain);
+            out = levelGain;
+            moved.push({ lane: level, params: [levelGain.gain] });
+        }
         const panner = new StereoPannerNode(context, { pan: track.pan ?? 0 });
         panner.connect(bus);
-        input.connect(panner);
-        if (track.chorus) {swings.push(chorus(context, track.chorus, input, panner, start));}
-        if (track.room) {input.connect(gain(track.room, room));}
-        if (track.echo) {input.connect(gain(track.echo, delay));}
+        out.connect(panner);
+        if (track.chorus)
+        {
+            const made = chorus(context, track.chorus, out, panner, start);
+            swings.push(made.swing);
+            const mix = lane("chorus");
+            if (mix) {moved.push({ lane: mix, params: made.mixes });}
+        }
+        for (const [param, value, to] of [["room", track.room, room], ["echo", track.echo, delay]] as const)
+        {
+            const send = lane(param);
+            if (!value && !send) {continue;}
+            const node = gain(value ?? 0, to);
+            out.connect(node);
+            if (send) {moved.push({ lane: send, params: [node.gain] });}
+        }
         return input;
     });
+    const barSeconds = score.stepsPerBar * score.stepSeconds;
+    const barTime = (bar: number): number => start + bar * barSeconds;
+    const timeBar = (time: number): number => (time - start) / barSeconds;
+    // Lays every track-level lane over loop `loop`.
+    const layLanes = (loop: number): void =>
+    {
+        for (const { lane, params } of moved)
+        {
+            const span = laneSpan(lane, score.bars, loop * score.bars, (loop + 1) * score.bars);
+            for (const param of params)
+            {
+                span.forEach(([bar, value], i) =>
+                {
+                    if (i === 0) {param.setValueAtTime(value, barTime(bar));}
+                    else {param.linearRampToValueAtTime(value, barTime(bar));}
+                });
+            }
+        }
+    };
     const voices: ChordVoice[] = score.tracks.map(track => voice(track.instrument));
     // A little velocity spread, the same on every run.
     const human = sequence(99);
     let { index, loop } = eventCursor(events.map(event => event.step), loopSteps, from);
+    let laid = -1;
     let stopAt = Infinity;
     let stopped = false;
     return {
@@ -152,13 +224,19 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
                 const k = loop * loopSteps + event.step;
                 const time = start + stepOffset(score, k);
                 if (time > until || time >= stopAt) {return;}
+                if (loop > laid)
+                {
+                    layLanes(loop);
+                    laid = loop;
+                }
                 const track = score.tracks[event.track];
                 const play = voices[event.track];
                 const input = inputs[event.track];
                 if (!track || !play || !input) {return;}
                 const seconds = (stepOffset(score, k + event.length) - stepOffset(score, k)) * (track.gate ?? 0.9);
                 const velocity = event.velocity * (0.9 + 0.2 * human());
-                play(context, input, time, event.notes, seconds, velocity);
+                const at = time + (event.nudge ?? 0);
+                play(context, input, at, event.notes, seconds, velocity, noteShape(track, event, at, seconds, barTime, timeBar, score.bars));
                 if (++index === events.length)
                 {
                     index = 0;
