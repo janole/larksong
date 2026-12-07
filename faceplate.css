@@ -90,84 +90,103 @@
     --cs-glow-md: 0.5rem;
     --cs-glow-lg: 1rem;
 
-    /* The palette: the cream case and its plate. */
-    --cs-plate: #ddd2ba;
-    --cs-plate-hi: #eee6d3;
-    --cs-plate-lo: #c6b99c;
-    --cs-case-hi: #fbf6e8;
-    --cs-case: #cfc3a7;
-    --cs-case-lo: #a89b7f;
-    --cs-case-edge: #7c705a;
-    --cs-deck-hi: #e9e0cb;
-    --cs-deck: #dcd1b8;
-    --cs-deck-edge: #a4977b;
-    --cs-deck-skirt: #a99c80;
+    /* The focus ring and the dimming of a disabled control. */
+    --cs-focus-width: 3px;
+    --cs-focus-offset: 3px;
+    --cs-dim: 0.5;
+}
+
+/* Skins. Component rules read only these role tokens, never a raw colour; a skin is one set of values
+   for them. `.ls80` wears the LS-80 skin. A panel may override `--cs-accent` with its glow, halo, edge
+   and dim on itself, and its keys, LEDs, fields and readouts follow: the rules read those five where
+   they paint, so an override reaches them. */
+.ls80 {
+    /* Surfaces: the chassis, the plate, the raised deck and the sunk bezels and bays. */
+    --cs-chassis-hi: #fbf6e8;
+    --cs-chassis: #cfc3a7;
+    --cs-chassis-lo: #a89b7f;
+    --cs-chassis-edge: #7c705a;
+    --cs-surface-hi: #eee6d3;
+    --cs-surface: #ddd2ba;
+    --cs-surface-lo: #c6b99c;
+    --cs-surface-raised-hi: #e9e0cb;
+    --cs-surface-raised: #dcd1b8;
+    --cs-surface-raised-edge: #a4977b;
+    --cs-surface-raised-skirt: #a99c80;
+    --cs-surface-sunk-hi: #3a342d;
+    --cs-surface-sunk-mid: #322c26;
+    --cs-surface-sunk: #27221d;
+    --cs-surface-sunk-edge: #1a1612;
+
+    /* Printing, edges, light and shade on the plate. */
     --cs-ink: #2b2620;
     --cs-ink-soft: #3a2f24;
-    --cs-groove: #786950;
-    --cs-groove-dark: #3c3223;
-    --cs-taupe: #7d6e55;
-    --cs-umber: #3c2814;
-    --cs-shade: #2d1c0c;
-    --cs-white: #fff;
-    --cs-black: #000;
+    --cs-edge: #786950;
+    --cs-edge-strong: #3c3223;
+    --cs-edge-soft: #7d6e55;
+    --cs-highlight: #fff;
+    --cs-shadow: #000;
+    --cs-cast: #3c2814;
+    --cs-cast-deep: #2d1c0c;
     --cs-stripe-1: #b8392a;
     --cs-stripe-2: #dc6a22;
     --cs-stripe-3: #eda42a;
     --cs-vent: #231f1a;
+    --cs-focus: #1d1813;
+    --cs-focus-on-dark: #ffe2a6;
 
-    /* The palette: the dark bezels, the amber glass and its glow. */
-    --cs-bezel-hi: #3a342d;
-    --cs-bezel: #27221d;
-    --cs-bezel-edge: #1a1612;
-    --cs-bay-hi: #322c26;
-    --cs-glass-hi: #2d1909;
-    --cs-glass: #150b05;
-    --cs-screen: #130904;
-    --cs-well: #1a0f06;
-    --cs-amber: #ffb12b;
-    --cs-amber-text: #e39a2c;
-    --cs-amber-dim: #b06c1c;
-    --cs-amber-ink: #1c0f05;
-    --cs-amber-off: #4a2a0c;
-    --cs-amber-unlit: #5a3410;
-    --cs-amber-hot: #ff6a2a;
-    --cs-glow: #ff961e;
-    --cs-glow-warm: #ffa028;
-    --cs-glow-pale: #ffc85a;
-    --cs-glow-text: color-mix(in srgb, var(--cs-glow) 55%, transparent);
-    --cs-glow-lit: color-mix(in srgb, var(--cs-glow) 75%, transparent);
+    /* The screen: glass, the frame and wells inside it, and its lettering. */
+    --cs-screen-hi: #2d1909;
+    --cs-screen: #150b05;
+    --cs-screen-deep: #130904;
+    --cs-screen-well: #1a0f06;
+    --cs-screen-ink: #ffb12b;
+    --cs-screen-ink-soft: #e39a2c;
+    --cs-screen-dim: #b06c1c;
+    --cs-screen-ink-on: #1c0f05;
+    --cs-screen-off: #4a2a0c;
+    --cs-screen-unlit: #5a3410;
+    --cs-screen-hot: #ff6a2a;
+    --cs-screen-glow: #ff961e;
 
-    /* The palette: keycaps, lamps and faders. */
-    --cs-cap-face-hi: #f3ecdb;
-    --cs-cap-face: #dbd0b7;
-    --cs-cap-hover-hi: #f8f2e3;
-    --cs-cap-hover: #e0d6be;
-    --cs-cap-legend: #e6dcc5;
-    --cs-cap-skirt: #b3a688;
-    --cs-cap-foot: #6b614d;
-    --cs-cap-foot-lit: #4d4537;
-    --cs-lit-hi: #43260c;
-    --cs-lit: #1a0f06;
-    --cs-lit-ring: #0e0905;
-    --cs-lit-legend: #23140a;
-    --cs-go-hi: #ee6f41;
-    --cs-go: #cf4a21;
-    --cs-go-hover-hi: #f37c50;
-    --cs-go-hover: #d55027;
-    --cs-go-gloss: #ffc8aa;
-    --cs-go-line: #8c2c10;
-    --cs-go-skirt: #a33a18;
-    --cs-go-foot: #5d1f0b;
-    --cs-go-ink: #2a1208;
-    --cs-go-cast: #3c1e0a;
-    --cs-dark-hi: #4a433b;
-    --cs-dark: #2c2722;
-    --cs-dark-skirt: #14110e;
-    --cs-dark-legend: #211c18;
-    --cs-dark-ink: #efe6d2;
+    /* The accent: lit keys, LEDs, fields and readouts. */
+    --cs-accent: #ffb12b;
+    --cs-accent-glow: #ff961e;
+    --cs-accent-halo: #ffa028;
+    --cs-accent-edge: #9a5a10;
+    --cs-accent-dim: #b06c1c;
+
+    /* Keys: the plain cap, its lit face, the action key and the alternate dark cap. */
+    --cs-key-hi: #f3ecdb;
+    --cs-key: #dbd0b7;
+    --cs-key-hover-hi: #f8f2e3;
+    --cs-key-hover: #e0d6be;
+    --cs-key-legend: #e6dcc5;
+    --cs-key-skirt: #b3a688;
+    --cs-key-foot: #6b614d;
+    --cs-key-foot-lit: #4d4537;
+    --cs-key-lit-hi: #43260c;
+    --cs-key-lit: #1a0f06;
+    --cs-key-lit-ring: #0e0905;
+    --cs-key-lit-legend: #23140a;
+    --cs-action-hi: #ee6f41;
+    --cs-action: #cf4a21;
+    --cs-action-hover-hi: #f37c50;
+    --cs-action-hover: #d55027;
+    --cs-action-gloss: #ffc8aa;
+    --cs-action-line: #8c2c10;
+    --cs-action-skirt: #a33a18;
+    --cs-action-foot: #5d1f0b;
+    --cs-action-ink: #2a1208;
+    --cs-action-cast: #3c1e0a;
+    --cs-key-alt-hi: #4a433b;
+    --cs-key-alt: #2c2722;
+    --cs-key-alt-skirt: #14110e;
+    --cs-key-alt-legend: #211c18;
+    --cs-key-alt-ink: #efe6d2;
+
+    /* Indicators: LEDs, lamps and the alarm blink. */
     --cs-led-off: #6b4a22;
-    --cs-led-ring: #9a5a10;
     --cs-alarm: #ff3d1f;
     --cs-lamp-off: #5d4222;
     --cs-lamp-ring: #8f7d5c;
@@ -175,6 +194,10 @@
     --cs-lamp-on: #ffac2e;
     --cs-lamp-lo: #f08a12;
     --cs-lamp-on-ring: #a8742a;
+    --cs-lamp-glow: #ffa028;
+    --cs-lamp-flash: #ffc85a;
+
+    /* Faders: the filled track, its slot and the thumb. */
     --cs-fill-hi: #ffb53a;
     --cs-fill: #ee8a1c;
     --cs-slot-lo: #1b1713;
@@ -185,11 +208,111 @@
     --cs-thumb-line: #7d725c;
     --cs-thumb-mark: #fffaf0;
     --cs-thumb-skirt: #9d9075;
-    --cs-focus: #1d1813;
+}
+
+/* A dark skin: a graphite face with an ice-blue screen. It proves the roles in the specimen and is not
+   offered in the Workshop. */
+.cs-skin-dark {
+    --cs-chassis-hi: #4a4c52;
+    --cs-chassis: #2a2b2f;
+    --cs-chassis-lo: #1b1c1f;
+    --cs-chassis-edge: #0e0f10;
+    --cs-surface-hi: #36373c;
+    --cs-surface: #2b2c30;
+    --cs-surface-lo: #222326;
+    --cs-surface-raised-hi: #34363b;
+    --cs-surface-raised: #2d2e33;
+    --cs-surface-raised-edge: #121315;
+    --cs-surface-raised-skirt: #17181a;
+    --cs-surface-sunk-hi: #1e1f22;
+    --cs-surface-sunk-mid: #1a1b1e;
+    --cs-surface-sunk: #141517;
+    --cs-surface-sunk-edge: #08090a;
+
+    --cs-ink: #e6e3dc;
+    --cs-ink-soft: #b9b5ac;
+    --cs-edge: #0f1012;
+    --cs-edge-strong: #050506;
+    --cs-edge-soft: #55575d;
+    --cs-highlight: #7a7d84;
+    --cs-shadow: #000;
+    --cs-cast: #000;
+    --cs-cast-deep: #000;
+    --cs-stripe-1: #1f6f8b;
+    --cs-stripe-2: #2aa5c6;
+    --cs-stripe-3: #7fe3ff;
+    --cs-vent: #0c0c0d;
+    --cs-focus: #f2efe8;
     --cs-focus-on-dark: #ffe2a6;
-    --cs-focus-width: 3px;
-    --cs-focus-offset: 3px;
-    --cs-dim: 0.5;
+
+    --cs-screen-hi: #0a2230;
+    --cs-screen: #03101a;
+    --cs-screen-deep: #020c14;
+    --cs-screen-well: #041420;
+    --cs-screen-ink: #8fe6ff;
+    --cs-screen-ink-soft: #6fcbe6;
+    --cs-screen-dim: #2f7f99;
+    --cs-screen-ink-on: #021018;
+    --cs-screen-off: #0c2c3a;
+    --cs-screen-unlit: #10394a;
+    --cs-screen-hot: #ff5a5f;
+    --cs-screen-glow: #3fc8ff;
+
+    --cs-accent: #8fe6ff;
+    --cs-accent-glow: #3fc8ff;
+    --cs-accent-halo: #4fd0ff;
+    --cs-accent-edge: #1f6f8b;
+    --cs-accent-dim: #2f7f99;
+
+    --cs-key-hi: #4a4c52;
+    --cs-key: #3a3c41;
+    --cs-key-hover-hi: #53565c;
+    --cs-key-hover: #41444a;
+    --cs-key-legend: #45474d;
+    --cs-key-skirt: #1e1f22;
+    --cs-key-foot: #000;
+    --cs-key-foot-lit: #000;
+    --cs-key-lit-hi: #0f2b38;
+    --cs-key-lit: #061620;
+    --cs-key-lit-ring: #02080c;
+    --cs-key-lit-legend: #0a1c26;
+    --cs-action-hi: #ee6f41;
+    --cs-action: #cf4a21;
+    --cs-action-hover-hi: #f37c50;
+    --cs-action-hover: #d55027;
+    --cs-action-gloss: #ffc8aa;
+    --cs-action-line: #6a200b;
+    --cs-action-skirt: #7d2c12;
+    --cs-action-foot: #000;
+    --cs-action-ink: #2a1208;
+    --cs-action-cast: #000;
+    --cs-key-alt-hi: #e6e3dc;
+    --cs-key-alt: #c9c5bc;
+    --cs-key-alt-skirt: #8a867e;
+    --cs-key-alt-legend: #d8d4cb;
+    --cs-key-alt-ink: #1a1b1e;
+
+    --cs-led-off: #1d3a46;
+    --cs-alarm: #ff3d1f;
+    --cs-lamp-off: #12303c;
+    --cs-lamp-ring: #3a3c41;
+    --cs-lamp-hi: #e0f8ff;
+    --cs-lamp-on: #6fdcff;
+    --cs-lamp-lo: #2aa5c6;
+    --cs-lamp-on-ring: #1f6f8b;
+    --cs-lamp-glow: #4fd0ff;
+    --cs-lamp-flash: #d6f6ff;
+
+    --cs-fill-hi: #8fe6ff;
+    --cs-fill: #3fb5dc;
+    --cs-slot-lo: #050506;
+    --cs-slot-hi: #1a1b1e;
+    --cs-thumb-hi: #5a5d64;
+    --cs-thumb: #3f4248;
+    --cs-thumb-flat: #4a4c52;
+    --cs-thumb-line: #15161a;
+    --cs-thumb-mark: #c9f2ff;
+    --cs-thumb-skirt: #1b1c1f;
 }
 /* Touch gets every cap and fader up to the hit size; a mouse keeps the drawn sizes. */
 @media (pointer: coarse) {
@@ -209,16 +332,16 @@
 
 /* The shadow under the unit is its own still layer, so nothing that moves on the console repaints it. */
 .cs-shadow { position: relative; isolation: isolate; }
-.cs-cast { position: absolute; inset: 2.5rem var(--cs-space-6) -1.5rem; z-index: -1; border-radius: 2.5rem; background: color-mix(in srgb, var(--cs-shade) 50%, transparent); filter: blur(1.25rem); will-change: transform; }
+.cs-cast { position: absolute; inset: 2.5rem var(--cs-space-6) -1.5rem; z-index: -1; border-radius: 2.5rem; background: color-mix(in srgb, var(--cs-cast-deep) 50%, transparent); filter: blur(1.25rem); will-change: transform; }
 .cs-shadow::before, .cs-shadow::after { content: ""; position: absolute; bottom: -0.5625rem; width: 7.5rem; height: var(--cs-space-7); border-radius: 0 0 var(--cs-radius-7) var(--cs-radius-7); background: var(--cs-ink); }
 .cs-shadow::before { left: 5.625rem; }
 .cs-shadow::after { right: 5.625rem; }
 .cs, .cs-face { --c: var(--cs-radius-chassis); clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
-.cs { position: relative; padding: 3px 3px 7px; background: linear-gradient(180deg, var(--cs-case-hi), var(--cs-case) 30%, var(--cs-case-lo) 80%, var(--cs-case-edge)); }
-.cs-face { --c: 1.5rem; position: relative; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.25 0 0 0 0 0.2 0 0 0 0 0.12 0 0 0 0.13 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(#g)'/%3E%3C/svg%3E"), linear-gradient(180deg, var(--cs-plate-hi), var(--cs-plate) 22%, var(--cs-plate) 70%, var(--cs-plate-lo)); font-family: var(--cs-sans); color: var(--cs-ink); }
+.cs { position: relative; padding: 3px 3px 7px; background: linear-gradient(180deg, var(--cs-chassis-hi), var(--cs-chassis) 30%, var(--cs-chassis-lo) 80%, var(--cs-chassis-edge)); }
+.cs-face { --c: 1.5rem; position: relative; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.25 0 0 0 0 0.2 0 0 0 0 0.12 0 0 0 0.13 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(#g)'/%3E%3C/svg%3E"), linear-gradient(180deg, var(--cs-surface-hi), var(--cs-surface) 22%, var(--cs-surface) 70%, var(--cs-surface-lo)); font-family: var(--cs-sans); color: var(--cs-ink); }
 .cs-silk { font: 600 var(--cs-text-md)/1 var(--cs-sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--cs-ink); }
 .cs svg { width: var(--cs-icon-lg); height: var(--cs-icon-lg); fill: currentColor; flex: none; display: block; }
-.cs svg .h { fill: var(--capc, var(--cs-cap-legend)); }
+.cs svg .h { fill: var(--capc, var(--cs-key-legend)); }
 .cs kbd { font: inherit; color: inherit; border-color: currentColor; background: none; opacity: 0.7; }
 
 /* Focused: one ring for every control, light on the dark glass and bay. `.cs-focus` shows it in the specimen. */
@@ -232,26 +355,26 @@
 .cs-stripes i:nth-child(2) { background: var(--cs-stripe-2); margin-left: var(--cs-space-3); }
 .cs-stripes i:nth-child(3) { background: var(--cs-stripe-3); }
 .cs-name { font: italic 800 var(--cs-text-name)/1 var(--cs-display); letter-spacing: -0.025em; }
-.cs-vents { justify-self: end; width: min(22.5rem, 100%); height: 2.5rem; transform: skewX(-16deg); background: repeating-linear-gradient(90deg, var(--cs-vent) 0 0.4375rem, color-mix(in srgb, var(--cs-white) 55%, transparent) 0.4375rem 0.5rem, transparent 0.5rem 1.125rem); }
+.cs-vents { justify-self: end; width: min(22.5rem, 100%); height: 2.5rem; transform: skewX(-16deg); background: repeating-linear-gradient(90deg, var(--cs-vent) 0 0.4375rem, color-mix(in srgb, var(--cs-highlight) 55%, transparent) 0.4375rem 0.5rem, transparent 0.5rem 1.125rem); }
 .cs-badge { margin-left: var(--cs-space-14); font: italic 800 var(--cs-text-badge)/1 var(--cs-display); letter-spacing: 0.06em; transform: scaleX(1.18); transform-origin: right center; }
 .cs-sub { grid-column: 2 / 5; display: flex; align-items: center; gap: var(--cs-space-9); margin-top: var(--cs-space-3); }
 .cs-sub span { font: italic 600 var(--cs-text-md)/1 var(--cs-sans); letter-spacing: 0.42em; text-transform: uppercase; white-space: nowrap; }
-.cs-sub::after { content: ""; flex: 1; height: 3px; background: var(--cs-ink); border-radius: 1px; box-shadow: 0 1px 0 color-mix(in srgb, var(--cs-white) 60%, transparent); }
+.cs-sub::after { content: ""; flex: 1; height: 3px; background: var(--cs-ink); border-radius: 1px; box-shadow: 0 1px 0 color-mix(in srgb, var(--cs-highlight) 60%, transparent); }
 
-.cs-bezel { contain: paint; padding: 0.6875rem; border-radius: var(--cs-radius-10); background: linear-gradient(180deg, var(--cs-bezel-hi), var(--cs-bezel)); box-shadow: inset 0 0 0 2px var(--cs-bezel-edge), inset 0 3px 0 color-mix(in srgb, var(--cs-white) 12%, transparent), 0 1px 0 color-mix(in srgb, var(--cs-white) 90%, transparent), 0 -1px 0 color-mix(in srgb, var(--cs-black) 30%, transparent); }
+.cs-bezel { contain: paint; padding: 0.6875rem; border-radius: var(--cs-radius-10); background: linear-gradient(180deg, var(--cs-surface-sunk-hi), var(--cs-surface-sunk)); box-shadow: inset 0 0 0 2px var(--cs-surface-sunk-edge), inset 0 3px 0 color-mix(in srgb, var(--cs-highlight) 12%, transparent), 0 1px 0 color-mix(in srgb, var(--cs-highlight) 90%, transparent), 0 -1px 0 color-mix(in srgb, var(--cs-shadow) 30%, transparent); }
 .cs-glass {
     position: relative;
     height: 100%;
     border-radius: var(--cs-radius-6);
     padding: var(--cs-space-8) var(--cs-space-9);
     overflow: hidden;
-    color: var(--cs-amber);
+    color: var(--cs-screen-ink);
     font: var(--cs-text-base)/1.3 var(--cs-mono);
-    background: radial-gradient(ellipse 120% 90% at 50% 0, var(--cs-glass-hi), var(--cs-glass) 75%);
-    box-shadow: inset 0 0 0 1px var(--cs-black), inset 0 0 var(--cs-space-14) color-mix(in srgb, var(--cs-black) 85%, transparent);
-    text-shadow: 0 0 var(--cs-space-3) var(--cs-glow-text);
+    background: radial-gradient(ellipse 120% 90% at 50% 0, var(--cs-screen-hi), var(--cs-screen) 75%);
+    box-shadow: inset 0 0 0 1px var(--cs-shadow), inset 0 0 var(--cs-space-14) color-mix(in srgb, var(--cs-shadow) 85%, transparent);
+    text-shadow: 0 0 var(--cs-space-3) color-mix(in srgb, var(--cs-screen-glow) 55%, transparent);
 }
-.cs-glass::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3; background: linear-gradient(160deg, color-mix(in srgb, var(--cs-white) 7%, transparent), transparent 32%), repeating-linear-gradient(180deg, color-mix(in srgb, var(--cs-black) 16%, transparent) 0 1px, transparent 1px 3px); }
+.cs-glass::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3; background: linear-gradient(160deg, color-mix(in srgb, var(--cs-highlight) 7%, transparent), transparent 32%), repeating-linear-gradient(180deg, color-mix(in srgb, var(--cs-shadow) 16%, transparent) 0 1px, transparent 1px 3px); }
 .cs-h { display: block; font-size: var(--cs-text-base); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: var(--cs-space-5); }
 .cs-glass button { font: inherit; color: inherit; text-shadow: inherit; cursor: pointer; }
 
@@ -260,22 +383,22 @@
    focused (above). A latched key with an LED keeps the LED as its signal; one without lights like a
    selected key. */
 .cs-key {
-    --k-face-hi: var(--cs-cap-face-hi);
-    --k-face: var(--cs-cap-face);
-    --k-hover-hi: var(--cs-cap-hover-hi);
-    --k-hover: var(--cs-cap-hover);
+    --k-face-hi: var(--cs-key-hi);
+    --k-face: var(--cs-key);
+    --k-hover-hi: var(--cs-key-hover-hi);
+    --k-hover: var(--cs-key-hover);
     --k-ink: var(--cs-ink);
-    --k-gloss: color-mix(in srgb, var(--cs-white) 95%, transparent);
+    --k-gloss: color-mix(in srgb, var(--cs-highlight) 95%, transparent);
     --k-gloss-w: 1px;
-    --k-line: color-mix(in srgb, var(--cs-taupe) 50%, transparent);
-    --k-skirt: var(--cs-cap-skirt);
-    --k-foot: var(--cs-cap-foot);
-    --k-cast: color-mix(in srgb, var(--cs-umber) 28%, transparent);
+    --k-line: color-mix(in srgb, var(--cs-edge-soft) 50%, transparent);
+    --k-skirt: var(--cs-key-skirt);
+    --k-foot: var(--cs-key-foot);
+    --k-cast: color-mix(in srgb, var(--cs-cast) 28%, transparent);
     --k-rim: var(--cs-rim-rest);
     --k-drop: var(--cs-shadow-cast-xl);
     --k-blur: var(--cs-shadow-cast-lg);
     --k-r: var(--k-rim);
-    --capc: var(--cs-cap-legend);
+    --capc: var(--cs-key-legend);
     position: relative;
     border: 0;
     cursor: pointer;
@@ -296,29 +419,29 @@
 .cs-key:hover { background: linear-gradient(180deg, var(--k-hover-hi), var(--k-hover)); }
 /* Held down. */
 .cs-key:active:not(:disabled), .cs-key.down { --k-r: var(--cs-rim-down); --k-drop: 0.1875rem; --k-blur: var(--cs-shadow-cast-sm); }
-/* Latched without an LED, and selected: the cap sinks and lights amber. */
+/* Latched without an LED, and selected: the cap sinks and lights in the accent. */
 .cs-key[aria-checked="true"], .cs-key[aria-pressed="true"]:not(:has(> .cs-led)) {
     --k-r: var(--cs-rim-lit);
-    --capc: var(--cs-lit-legend);
-    color: var(--cs-amber);
-    text-shadow: 0 0 var(--cs-glow-md) var(--cs-glow-lit);
-    background: radial-gradient(ellipse 90% 80% at 50% 30%, var(--cs-lit-hi), var(--cs-lit));
-    box-shadow: inset 0 0 0 2px var(--cs-lit-ring), inset 0 0 var(--cs-glow-lg) color-mix(in srgb, var(--cs-glow) 30%, transparent), 0 var(--k-r) 0 var(--cs-cap-foot), 0 calc(var(--k-r) + 1px) 0 1px var(--cs-cap-foot-lit), 0 0 var(--cs-glow-lg) color-mix(in srgb, var(--cs-glow-warm) 40%, transparent);
+    --capc: var(--cs-key-lit-legend);
+    color: var(--cs-screen-ink);
+    text-shadow: 0 0 var(--cs-glow-md) color-mix(in srgb, var(--cs-accent-glow) 75%, transparent);
+    background: radial-gradient(ellipse 90% 80% at 50% 30%, var(--cs-key-lit-hi), var(--cs-key-lit));
+    box-shadow: inset 0 0 0 2px var(--cs-key-lit-ring), inset 0 0 var(--cs-glow-lg) color-mix(in srgb, var(--cs-accent-glow) 30%, transparent), 0 var(--k-r) 0 var(--cs-key-foot), 0 calc(var(--k-r) + 1px) 0 1px var(--cs-key-foot-lit), 0 0 var(--cs-glow-lg) color-mix(in srgb, var(--cs-accent-halo) 40%, transparent);
 }
 .cs-key[aria-checked="true"]:active:not(:disabled), .cs-key[aria-pressed="true"]:not(:has(> .cs-led)):active:not(:disabled), .cs-key[aria-checked="true"].down, .cs-key[aria-pressed="true"]:not(:has(> .cs-led)).down { --k-r: var(--cs-rim-down); }
-.cs-key[aria-checked="true"] svg, .cs-key[aria-pressed="true"]:not(:has(> .cs-led)) svg { filter: drop-shadow(0 0 0.3125rem color-mix(in srgb, var(--cs-glow) 80%, transparent)); }
+.cs-key[aria-checked="true"] svg, .cs-key[aria-pressed="true"]:not(:has(> .cs-led)) svg { filter: drop-shadow(0 0 0.3125rem color-mix(in srgb, var(--cs-accent-glow) 80%, transparent)); }
 /* Disabled. */
 .cs-key:disabled { opacity: var(--cs-dim); cursor: default; }
 
-.cs-led { width: var(--cs-led); height: var(--cs-led); border-radius: var(--cs-radius-2); background: var(--cs-led-off); box-shadow: inset 0 1px 1px color-mix(in srgb, var(--cs-black) 50%, transparent), 0 1px 0 color-mix(in srgb, var(--cs-white) 60%, transparent); }
-[aria-pressed="true"] > .cs-led { background: var(--cs-amber); box-shadow: 0 0 0 1px var(--cs-led-ring), 0 0 var(--cs-space-5) var(--cs-space-1) color-mix(in srgb, var(--cs-glow-warm) 85%, transparent); }
+.cs-led { width: var(--cs-led); height: var(--cs-led); border-radius: var(--cs-radius-2); background: var(--cs-led-off); box-shadow: inset 0 1px 1px color-mix(in srgb, var(--cs-shadow) 50%, transparent), 0 1px 0 color-mix(in srgb, var(--cs-highlight) 60%, transparent); }
+[aria-pressed="true"] > .cs-led { background: var(--cs-accent); box-shadow: 0 0 0 1px var(--cs-accent-edge), 0 0 var(--cs-space-5) var(--cs-space-1) color-mix(in srgb, var(--cs-accent-halo) 85%, transparent); }
 .cs-key.cs-blink .cs-led { animation: cs-blink 0.18s 3; }
 @keyframes cs-blink { 50% { background: var(--cs-alarm); box-shadow: 0 0 var(--cs-space-6) var(--cs-alarm); } }
 
-.cs-lamp { width: var(--cs-lamp); height: var(--cs-lamp); border-radius: var(--cs-radius-5); background: var(--cs-lamp-off); box-shadow: inset 0 0 0 2px var(--cs-lamp-ring), inset 0 2px 4px color-mix(in srgb, var(--cs-black) 50%, transparent), 0 1px 0 color-mix(in srgb, var(--cs-white) 80%, transparent); }
-.cs-lamp.on { background: radial-gradient(circle at 50% 40%, var(--cs-lamp-hi), var(--cs-lamp-on) 55%, var(--cs-lamp-lo)); box-shadow: inset 0 0 0 2px var(--cs-lamp-on-ring), 0 0 var(--cs-glow-lg) 3px color-mix(in srgb, var(--cs-glow-warm) 70%, transparent), 0 1px 0 color-mix(in srgb, var(--cs-white) 80%, transparent); }
+.cs-lamp { width: var(--cs-lamp); height: var(--cs-lamp); border-radius: var(--cs-radius-5); background: var(--cs-lamp-off); box-shadow: inset 0 0 0 2px var(--cs-lamp-ring), inset 0 2px 4px color-mix(in srgb, var(--cs-shadow) 50%, transparent), 0 1px 0 color-mix(in srgb, var(--cs-highlight) 80%, transparent); }
+.cs-lamp.on { background: radial-gradient(circle at 50% 40%, var(--cs-lamp-hi), var(--cs-lamp-on) 55%, var(--cs-lamp-lo)); box-shadow: inset 0 0 0 2px var(--cs-lamp-on-ring), 0 0 var(--cs-glow-lg) 3px color-mix(in srgb, var(--cs-lamp-glow) 70%, transparent), 0 1px 0 color-mix(in srgb, var(--cs-highlight) 80%, transparent); }
 .cs-lamp.flash { animation: cs-flash 0.4s; }
-@keyframes cs-flash { 0% { background: var(--cs-white); box-shadow: 0 0 var(--cs-space-15) var(--cs-space-6) var(--cs-glow-pale); } }
+@keyframes cs-flash { 0% { background: var(--cs-highlight); box-shadow: 0 0 var(--cs-space-15) var(--cs-space-6) var(--cs-lamp-flash); } }
 
 .cs-range { -webkit-appearance: none; appearance: none; width: 100%; height: var(--cs-range-h); margin: 0; background: transparent; cursor: pointer; --f: 0; --cs-focus-offset: 1px; }
 .cs-range:disabled { opacity: var(--cs-dim); cursor: default; }
@@ -326,7 +449,7 @@
     height: var(--cs-track);
     border-radius: var(--cs-radius-5);
     background: linear-gradient(180deg, var(--cs-fill-hi), var(--cs-fill)) 0 0 / calc(var(--cs-thumb-w) / 2 + (100% - var(--cs-thumb-w)) * var(--f)) 100% no-repeat, linear-gradient(180deg, var(--cs-slot-lo), var(--cs-slot-hi));
-    box-shadow: inset 0 2px 3px color-mix(in srgb, var(--cs-black) 75%, transparent), 0 1px 0 color-mix(in srgb, var(--cs-white) 75%, transparent);
+    box-shadow: inset 0 2px 3px color-mix(in srgb, var(--cs-shadow) 75%, transparent), 0 1px 0 color-mix(in srgb, var(--cs-highlight) 75%, transparent);
 }
 .cs-range::-webkit-slider-thumb {
     -webkit-appearance: none;
@@ -335,7 +458,7 @@
     margin-top: calc((var(--cs-track) - var(--cs-thumb-h)) / 2 - 0.03125rem);
     border-radius: var(--cs-radius-3);
     background: linear-gradient(90deg, transparent calc(50% - 0.125rem), var(--cs-thumb-line) calc(50% - 0.125rem) calc(50% - 0.0625rem), var(--cs-thumb-mark) calc(50% - 0.0625rem) calc(50% + 0.0625rem), var(--cs-thumb-line) calc(50% + 0.0625rem) calc(50% + 0.125rem), transparent calc(50% + 0.125rem)) 0 0.375rem / 100% calc(100% - 0.75rem) no-repeat, linear-gradient(180deg, var(--cs-thumb-hi), var(--cs-thumb));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cs-taupe) 70%, transparent), inset 0 1px 0 var(--cs-white), 0 3px 0 var(--cs-thumb-skirt), 0 4px 0 1px var(--cs-cap-foot), 0 var(--cs-space-3) var(--cs-shadow-cast-md) color-mix(in srgb, var(--cs-umber) 35%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cs-edge-soft) 70%, transparent), inset 0 1px 0 var(--cs-highlight), 0 3px 0 var(--cs-thumb-skirt), 0 4px 0 1px var(--cs-key-foot), 0 var(--cs-space-3) var(--cs-shadow-cast-md) color-mix(in srgb, var(--cs-cast) 35%, transparent);
 }
 .cs-range::-moz-range-track { height: var(--cs-track); border-radius: var(--cs-radius-5); background: var(--cs-ink); }
 .cs-range::-moz-range-progress { height: var(--cs-track); border-radius: var(--cs-radius-5); background: var(--cs-fill); }
@@ -352,5 +475,5 @@
     inline-size: var(--cs-dial-size);
     aspect-ratio: 1;
     border-radius: 50%;
-    box-shadow: inset 0 1px 2px var(--cs-deck-edge), 0 1px 0 var(--cs-cap-face-hi);
+    box-shadow: inset 0 1px 2px var(--cs-surface-raised-edge), 0 1px 0 var(--cs-key-hi);
 }
