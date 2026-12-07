@@ -90,7 +90,7 @@
             <span><kbd>W</kbd> workshop</span>
         </footer>
         </section>
-        <section id="workshop" class="workshop" aria-label="Workshop" hidden>
+        <section id="workshop" class="ls80" aria-label="Workshop" hidden>
             <div class="cs-shadow"><div class="cs-cast" aria-hidden="true"></div><div class="cs"><div class="cs-face">
                 <header class="cs-top">
                     <span class="cs-stripes" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -122,30 +122,33 @@
                         </div></div>
                     </div>
 
-                    <div class="cs-bezel cs-hero"><div class="cs-glass">
-                        <div class="cs-bar">
-                            <nav class="cs-tabs" aria-label="Page">
-                                <button type="button" class="view" data-view="workshop" aria-pressed="true" title="Workshop (W switches)">Workshop</button>
-                                <button type="button" class="view" data-view="library" aria-pressed="false" title="Library (W switches)">Library</button>
-                            </nav>
-                            <span class="cs-lamp-play" id="ws-state" aria-hidden="true"></span>
-                            <canvas id="ws-counter" class="cs-counter" aria-hidden="true"></canvas>
-                        </div>
-                        <div class="cs-frame" id="ws-frame"><canvas id="ws-roll" role="img"></canvas></div>
-                        <div class="cs-strip">
-                            <div class="cs-now"><b id="ws-name">Rolling…</b><span id="ws-facts"></span></div>
-                            <div class="cs-transport" role="group" aria-label="Transport">
-                                <button type="button" class="cs-tkey" id="ws-play" aria-label="Play" title="Play or stop (Space)"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="5.5" width="13" height="13"/></svg></button>
+                    <div class="cs-hero">
+                        <div class="cs-bezel"><div class="cs-glass">
+                            <div class="cs-bar">
+                                <nav class="cs-tabs" aria-label="Page">
+                                    <button type="button" class="view" data-view="workshop" aria-pressed="true" title="Workshop (W switches)">Workshop</button>
+                                    <button type="button" class="view" data-view="library" aria-pressed="false" title="Library (W switches)">Library</button>
+                                </nav>
+                                <span class="cs-lamp-play" id="ws-state" aria-hidden="true"></span>
+                                <canvas id="ws-counter" class="cs-counter" aria-hidden="true"></canvas>
                             </div>
+                            <div class="cs-frame" id="ws-frame"><canvas id="ws-roll" role="img"></canvas></div>
+                            <div class="cs-now"><b id="ws-name">Rolling…</b><span id="ws-facts"></span></div>
+                        </div></div>
+                        <div class="cs-listening">
+                            <div class="cs-transport" role="group" aria-label="Transport">
+                                <button type="button" class="cs-key cs-tkey" id="ws-play" aria-label="Play" title="Play or stop (Space)"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="5.5" width="13" height="13"/></svg></button>
+                            </div>
+                            <span class="cs-dial-mount" aria-hidden="true"></span>
                         </div>
-                    </div></div>
+                    </div>
 
                     <div class="cs-right">
                         <div class="cs-rollrow">
                             <span class="cs-lamp" id="ws-lamp" aria-hidden="true"></span>
                             <button id="roll-all" class="cs-key cs-go" type="button" title="Roll every part that isn't locked (X)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 1 7.9 5.3l1.6-.9-.6 5.6-5-2.5 1.8-1A6 6 0 0 0 6.6 9.3L4.3 8.2A8.5 8.5 0 0 1 12 3.5zM12 20.5a8.5 8.5 0 0 1-7.9-5.3l-1.6.9.6-5.6 5 2.5-1.8 1a6 6 0 0 0 11.1.7l2.3 1.1A8.5 8.5 0 0 1 12 20.5z"/></svg>Roll all <kbd>X</kbd></button>
                         </div>
-                        <div class="cs-marks" role="group" aria-label="Verdict on this tune">
+                        <div class="cs-bank cs-marks" role="group" aria-label="Verdict on this tune">
                             <button type="button" class="cs-key" data-verdict="keep" aria-pressed="false" title="Keep (Y)"><span class="cs-led"></span>Keep</button>
                             <button type="button" class="cs-key" data-verdict="maybe" aria-pressed="false" title="Maybe (M)"><span class="cs-led"></span>Maybe</button>
                             <button type="button" class="cs-key" data-verdict="drop" aria-pressed="false" title="Drop (D)"><span class="cs-led"></span>Drop</button>
@@ -156,7 +159,7 @@
                 </div>
 
                 <div class="cs-mid">
-                    <div class="cs-parts" id="ws-parts" role="group" aria-label="Roll or lock one part"></div>
+                    <div class="cs-bank cs-parts" id="ws-parts" role="group" aria-label="Roll or lock one part"></div>
                     <div class="cs-bay">
                         <div class="cs-field cs-select"><label for="ws-melody" class="cs-lab">Melody</label><select id="ws-melody"></select></div>
                         <div class="cs-field"><label for="ws-seed" class="cs-lab">Seed</label><input id="ws-seed" type="text" maxlength="7" spellcheck="false" autocomplete="off"></div>
@@ -175,7 +178,7 @@
                 <div class="cs-low">
                     <div>
                         <span class="cs-silk" id="ws-styles-label">Style</span>
-                        <div class="cs-styles" id="ws-styles" role="radiogroup" aria-labelledby="ws-styles-label"></div>
+                        <div class="cs-bank cs-styles" id="ws-styles" role="radiogroup" aria-labelledby="ws-styles-label"></div>
                     </div>
                     <div class="cs-sliders">
                         <div class="cs-srow"><label class="cs-silk" for="ws-tempo">Tempo</label><input id="ws-tempo" class="cs-range" type="range" step="1"><output for="ws-tempo" id="ws-tempo-out"></output></div>
