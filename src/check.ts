@@ -226,6 +226,7 @@ export function differences(a: Score, b: Score, allowed: Readonly<Partial<Record
         const where = `track ${String(index + 1)} (${track.name})`;
         same(`${where} instrument`, track.instrument, other.instrument);
         same(`${where} role`, track.role, other.role);
+        same(`${where} expression`, [track.lanes ?? null, track.human ?? 0, track.glide ?? null], [other.lanes ?? null, other.human ?? 0, other.glide ?? null]);
         same(`${where} mix`, [track.pan ?? 0, track.room ?? 0, track.echo ?? 0, track.gate ?? 0.9, track.chorus ?? null], [other.pan ?? 0, other.room ?? 0, other.echo ?? 0, other.gate ?? 0.9, other.chorus ?? null]);
         const barsB = bars(eventsB, index);
         const differing = bars(eventsA, index).flatMap((bar, i) => bar === barsB[i] ? [] : [i + 1]);

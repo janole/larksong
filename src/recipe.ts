@@ -7,7 +7,9 @@
 // whole chord, each tone and tension in the octave from the track's lowest note), "C1" to "C5" (the
 // first to fifth note of that chord, counting up), "V" (the whole chord voice-led from the track's
 // chord before, see voicing.ts), "_" for a rest, or terms in brackets sounding together, as "[R 5]". A melody's term is a scale degree from 1 to 7, with "#" or "b" in front for a note
-// outside the mode. Each "'" after a term lifts it an octave and each "," lowers it.
+// outside the mode. Each "'" after a term lifts it an octave and each "," lowers it. A term may
+// carry note marks after its length (an accent, a glide, a bend, see notation.ts), which pass into
+// the score as written.
 //
 // A seeded melody by generator 2 may name a hand-written motif, which the generator takes as its
 // first phrase's statement and develops; the recipe and its link say which, or that there was none.
@@ -157,6 +159,8 @@ export interface Blocks {
 interface Token {
     body: string;
     length: number;
+    /** The note marks after its length, as notation.ts reads them, e.g. "!" or "/1*"; empty for none. */
+    marks: string;
 }
 
 function find<T extends { id: string }>(list: readonly T[], id: string, what: string): T
@@ -168,11 +172,12 @@ function find<T extends { id: string }>(list: readonly T[], id: string, what: st
 
 function tokens(bar: string, where: string): Token[]
 {
-    return (bar.match(/\[[^\]]+\](?::\d+)?|\S+/g) ?? []).map(token =>
+    return (bar.match(/\[[^\]]+\]\S*|\S+/g) ?? []).map(token =>
     {
-        const [, body, steps] = /^([^:]+)(?::(\d+))?$/.exec(token) ?? [];
+        const [, body, steps, marks = ""] = /^([^:]+?)(?::(\d+))?((?:[!?~*]|[\^/-]\d?)*)$/.exec(token) ?? [];
         if (body === undefined) {throw new Error(`${where}: bad token "${token}"`);}
-        return { body, length: Number(steps ?? 1) };
+        if (marks && body === "_") {throw new Error(`${where}: a rest takes no marks: "${token}"`);}
+        return { body, length: Number(steps ?? 1), marks };
     });
 }
 
@@ -246,11 +251,21 @@ function voice(body: string, chord: Chord, tonic: number, leading: Leading, wher
     return [lowest(tonic + chord.root) + (term === "3" ? chord.third : term === "5" ? chord.fifth : 0) + shift];
 }
 
-// A token as the notation writes it: a rest, a note or a chord, with its length.
-function written(notes: readonly number[] | null, length: number): string
+// A token as the notation writes it: a rest, a note or a chord, with its length and marks.
+function written(notes: readonly number[] | null, length: number, marks = ""): string
 {
     const body = notes === null ? "_" : notes.length === 1 ? noteName(notes[0] ?? 0) : `[${notes.map(noteName).join(" ")}]`;
-    return `${body}:${String(length)}`;
+    return `${body}:${String(length)}${notes === null ? "" : marks}`;
+}
+
+// A token's marks for each piece of it split at a two-chord bar's middle: the velocity on both, a fall on the last, the rest on the first.
+function pieceMarks(marks: string, piece: number, pieces: number): string
+{
+    if (pieces === 1) {return marks;}
+    const velocity = /[!?]|\^\d/.exec(marks)?.[0] ?? "";
+    const fall = /-\d?/.exec(marks)?.[0] ?? "";
+    const rest = marks.replace(velocity, "").replace(fall, "");
+    return `${velocity}${piece === 0 ? rest : ""}${piece === pieces - 1 ? fall : ""}`;
 }
 
 // A token's start and length, split at the middle of a two-chord bar so each half has its chord.
@@ -269,13 +284,14 @@ function patternBar(pattern: string, chords: readonly Chord[], tonic: number, pa
     let at = 0;
     for (const token of tokens(pattern, where))
     {
-        for (const [start, length] of pieces(at, token.length, half, chords.length === 2))
+        const parts = pieces(at, token.length, half, chords.length === 2);
+        for (const [piece, [start, length]] of parts.entries())
         {
             const chord = chords[start >= half ? chords.length - 1 : 0];
             if (!chord) {throw new Error(`${where}: a bar has no chord`);}
             const notes = voice(token.body, chord, tonic, trial, where);
             if (notes?.some(note => note > part.register[1])) {return null;}
-            out.push(written(notes, length));
+            out.push(written(notes, length, pieceMarks(token.marks, piece, parts.length)));
         }
         at += token.length;
     }
@@ -436,7 +452,7 @@ function leadTrack(lead: LeadPart, melody: WrittenMelody, key: Key, bars: number
     }
     if (base === null) {throw new Error(`${where} doesn't fit ${lead.name}'s range in ${keyName(key)}`);}
     const tonic = base;
-    const line = lines.map(bar => bar.map(token => `${token.offset === null ? "_" : noteName(tonic + token.offset)}:${String(token.length)}`).join(" "));
+    const line = lines.map(bar => bar.map(token => `${token.offset === null ? "_" : noteName(tonic + token.offset)}:${String(token.length)}${token.marks}`).join(" "));
     return { ...mix, line: line.join(" | ") };
 }
 
