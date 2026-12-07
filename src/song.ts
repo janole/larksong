@@ -3,17 +3,21 @@
 // it. The score marks its sections, so the player plays it once and stops, the console shows
 // where it is, and the page levels it on its loudest section before it plays.
 //
-// A form is an ordered list of sections, each written out: its chords (as a progression writes
-// them, see recipe.ts), its melody in scale degrees, its energy and, if it has one, its feel (a
-// half-time chorus plays the style's half-time patterns) and its key change. Nothing in a song is
-// generated yet: the seed, rolled forms and hooks come with the song generator.
+// A form is an ordered list of sections, each with its chords (as a progression writes them, see
+// recipe.ts), its energy and, if it has one, its feel (a half-time chorus plays the style's
+// half-time patterns) and its key change. Either every section writes its melody in scale degrees,
+// or none does and the recipe's seed rolls them with song generator 1 (see song-melody.ts), with
+// the form's written hook, if it has one, or one from the hook list or the seed.
 
 import { laneValue } from "./expression.ts";
 import type { Chord, Key, Meter, Mode } from "./harmony.ts";
 import { degreeOffset, keyName, meters, noteName, pitchClass } from "./harmony.ts";
+import type { RhythmCells } from "./melody.ts";
 import type { DrumPart, Leading, LeadPart, PartPatterns, PatternPart } from "./recipe.ts";
 import { chordBars, decodeKey, keyField, octaves, patternBar, tokens } from "./recipe.ts";
 import type { DrumTrack, Lane, LineTrack, Production, Score, ScoreSection, Track } from "./score.ts";
+import type { SongHook, SongMelody } from "./song-melody.ts";
+import { composeSongMelody, melodyText } from "./song-melody.ts";
 
 /** The sections a song is made of. */
 export type SectionName = "intro" | "verse" | "pre" | "chorus" | "bridge" | "solo" | "outro";
@@ -24,7 +28,7 @@ export const sectionNames: readonly SectionName[] = ["intro", "verse", "pre", "c
 /** A feel a section may take in place of the style's own: "half" for half time. */
 export type Feel = "half";
 
-/** A song style: like a loop style (meter, tempo, mix, a lead and accompanying tracks), plus its production and the patterns its tracks play in a section with another feel. */
+/** A song style: like a loop style (meter, tempo, mix, a lead and accompanying tracks, rhythm cells for a rolled melody), plus its production, what its lead may do in a rolled melody, and the patterns its tracks play in a section with another feel. */
 export interface SongStyle {
     id: string;
     name: string;
@@ -35,6 +39,12 @@ export interface SongStyle {
     echo: { steps: number; feedback: number };
     production?: Production;
     lead: LeadPart;
+    /** The rhythm cells a rolled melody's bars take, by density (see blocks/rhythms.ts). */
+    cells: RhythmCells;
+    /** A rolled melody may put a chord's tensions on strong beats (an add9, a 9th in the mode); not by default. */
+    tensions?: boolean;
+    /** A rolled solo bends into notes, glides and holds with vibrato; not by default. */
+    bends?: boolean;
     tracks: readonly (PatternPart | DrumPart)[];
     /** Per feel, by track name, the patterns a track plays instead in a section with that feel; a track not named plays as written. */
     feels?: Readonly<Partial<Record<Feel, Readonly<Record<string, PartPatterns>>>>>;
@@ -45,8 +55,8 @@ export interface FormSection {
     name: SectionName;
     /** The bars' chords as a progression writes them (one or two per bar, see recipe.ts), any number of bars; a key changes only at a section's start, with `key`. */
     chords: string;
-    /** The melody in scale degrees of the section's key, bars split by "|", one per chord bar. */
-    melody: string;
+    /** The melody in scale degrees of the section's key, bars split by "|", one per chord bar; none in a form whose melody is rolled. */
+    melody?: string;
     /** How full the section is, 1 (quiet) to 5 (full): the loudest one (the last of the fullest) levels the song. */
     energy: number;
     /** Semitones the key moves at the section's start, kept for the sections after it, e.g. 2 for the last chorus a whole step up; none by default. */
@@ -55,27 +65,31 @@ export interface FormSection {
     feel?: Feel;
 }
 
-/** A written song form: its sections in order, in one mode and meter. */
+/** A song form: its sections in order, in one mode and meter, and for a rolled melody, a written hook if it has one. */
 export interface SongForm {
     id: string;
     name: string;
     mode: Mode;
     meter: Meter;
     sections: readonly FormSection[];
+    /** The hook every chorus states in a rolled melody: one or two bars in scale degrees, as a melody writes them. */
+    hook?: string;
 }
 
-/** A song named by its parts. The tempo is whole beats per minute. */
+/** A song named by its parts. The tempo is whole beats per minute; the seed (0 to 2³² − 1) rolls the melody of a form that writes none. */
 export interface SongRecipe {
     style: string;
     form: string;
     key: Key;
     tempo: number;
+    seed?: number;
 }
 
-/** The blocks a song recipe is compiled from. A song has no trim file: it is levelled before it plays (see levelSong in check.ts). */
+/** The blocks a song recipe is compiled from: song styles, forms and the hand-written hooks a rolled melody may take. A song has no trim file: it is levelled before it plays (see levelSong in check.ts). */
 export interface SongBlocks {
     styles: readonly SongStyle[];
     forms: readonly SongForm[];
+    hooks: readonly SongHook[];
 }
 
 function find<T extends { id: string }>(list: readonly T[], id: string, what: string): T
@@ -191,21 +205,27 @@ function songDrumTrack(style: SongStyle, part: DrumPart, planned: readonly Plann
     return { ...part, drum };
 }
 
+/** A section's melody bar by bar, each note's offset in semitones above the section's tonic (null for a rest), with its length and marks; throws on a bad degree. */
+export function melodyBars(melody: string, mode: Mode, where: string): { offset: number | null; length: number; marks: string }[][]
+{
+    return melody.split("|").map(bar => tokens(bar, `${where} melody`).map(token =>
+    {
+        if (token.body === "_") {return { length: token.length, marks: token.marks, offset: null };}
+        const [, accidental, degree, marks] = /^([#b]?)([1-7])([',]*)$/.exec(token.body) ?? [];
+        if (degree === undefined || marks === undefined) {throw new Error(`${where}: bad degree "${token.body}"`);}
+        return { length: token.length, marks: token.marks, offset: degreeOffset(mode, Number(degree)) + (accidental === "#" ? 1 : accidental === "b" ? -1 : 0) + octaves(marks) };
+    }));
+}
+
 // The melody as the lead plays it: one octave for the whole song, the one that fits its range with every key change, nearest the middle.
-function songLeadTrack(lead: LeadPart, planned: readonly Planned[], mode: Mode, tonic: number): LineTrack
+function songLeadTrack(lead: LeadPart, planned: readonly Planned[], melodies: readonly string[], mode: Mode, tonic: number): LineTrack
 {
     const { range, ...mix } = lead;
-    const bars = planned.flatMap(({ section, bars: chords, key, where }) =>
+    const bars = planned.flatMap(({ bars: chords, key, where }, index) =>
     {
-        const lines = section.melody.split("|");
+        const lines = melodyBars(melodies[index] ?? "", mode, where);
         if (lines.length !== chords.length) {throw new Error(`${where}: its melody has ${String(lines.length)} bars, wants ${String(chords.length)}`);}
-        return lines.map(bar => tokens(bar, `${where} melody`).map(token =>
-        {
-            if (token.body === "_") {return { ...token, offset: null };}
-            const [, accidental, degree, marks] = /^([#b]?)([1-7])([',]*)$/.exec(token.body) ?? [];
-            if (degree === undefined || marks === undefined) {throw new Error(`${where}: bad degree "${token.body}"`);}
-            return { ...token, offset: key + degreeOffset(mode, Number(degree)) + (accidental === "#" ? 1 : accidental === "b" ? -1 : 0) + octaves(marks) };
-        }));
+        return lines.map(bar => bar.map(token => ({ ...token, offset: token.offset === null ? null : key + token.offset })));
     });
     const offsets = bars.flat().flatMap(token => token.offset === null ? [] : [token.offset]);
     if (offsets.length === 0) {throw new Error("a song's melody has no note");}
@@ -223,6 +243,45 @@ function songLeadTrack(lead: LeadPart, planned: readonly Planned[], mode: Mode, 
     return { ...mix, line: line.join(" | ") };
 }
 
+/** The melody of each section of a song in scale degrees: as written, or rolled from the recipe's seed by song generator 1 (with how it was rolled); throws when a form writes some melodies but not all, a written song has a seed or a rolled one none. */
+export function songMelodies(recipe: SongRecipe, blocks: SongBlocks): { melodies: string[]; rolled: SongMelody | null }
+{
+    const style = find(blocks.styles, recipe.style, "song style");
+    const form = find(blocks.forms, recipe.form, "song form");
+    const planned = plan(form);
+    const written = form.sections.filter(section => section.melody !== undefined).length;
+    if (written === form.sections.length)
+    {
+        if (recipe.seed !== undefined) {throw new Error(`song form ${form.id} writes its melody, so a seed has nothing to roll`);}
+        if (form.hook !== undefined) {throw new Error(`song form ${form.id} writes its melody, so it has no hook to roll it on`);}
+        return { melodies: form.sections.map(section => section.melody ?? ""), rolled: null };
+    }
+    if (written > 0) {throw new Error(`song form ${form.id} writes the melody of ${String(written)} of its ${String(form.sections.length)} sections; write all or none`);}
+    if (recipe.seed === undefined) {throw new Error(`song form ${form.id} writes no melody, so it wants a seed`);}
+    const rolled = composeSongMelody({
+        sections: planned.map(({ section, bars, key }) => ({ name: section.name, bars, key })),
+        mode: form.mode,
+        meter: form.meter,
+        tonic: pitchClass(recipe.key.tonic),
+        range: style.lead.range,
+        cells: style.cells,
+        tensions: style.tensions ?? false,
+        bends: style.bends ?? false,
+        seed: recipe.seed,
+        hooks: blocks.hooks,
+        ...form.hook === undefined ? {} : { hook: form.hook },
+    });
+    return { melodies: rolled.sections.map(bars => melodyText(bars, form.mode)), rolled };
+}
+
+// How a rolled melody was made, in words.
+function rolledWords(seed: number, rolled: SongMelody): string
+{
+    const { from, bars } = rolled.hook;
+    const hook = from === "rolled" ? "a rolled hook" : from === "written" ? "the form's hook" : `the hook ${from}`;
+    return ` Its melody is rolled from seed ${seed.toString(36)} by song generator 1, every chorus on ${hook} (${String(bars)} bar${bars === 1 ? "" : "s"}).`;
+}
+
 /** Compiles a song recipe from the song blocks to one score over the whole song, its sections marked; throws on anything that doesn't fit together. */
 export function compileSong(recipe: SongRecipe, blocks: SongBlocks): Score
 {
@@ -235,8 +294,9 @@ export function compileSong(recipe: SongRecipe, blocks: SongBlocks): Score
     const meter = meters[style.meter];
     const tonic = pitchClass(recipe.key.tonic);
     const planned = plan(form);
+    const { melodies, rolled } = songMelodies(recipe, blocks);
     const tracks: Track[] = [
-        songLeadTrack(style.lead, planned, form.mode, tonic),
+        songLeadTrack(style.lead, planned, melodies, form.mode, tonic),
         ...style.tracks.map(part => "drum" in part ? songDrumTrack(style, part, planned) : songPatternTrack(style, part, planned, tonic, meter.bar)),
     ];
     let bar = 0;
@@ -248,12 +308,12 @@ export function compileSong(recipe: SongRecipe, blocks: SongBlocks): Score
     });
     return {
         id: encodeSong(recipe),
-        name: form.name,
+        name: recipe.seed === undefined ? form.name : `${form.name} · seed ${recipe.seed.toString(36)}`,
         style: style.name,
         key: keyName(recipe.key),
         tempo: recipe.tempo,
         meter: style.meter,
-        blurb: `A song: the ${style.name} style in the ${form.name} form (${formWords(form)}).`,
+        blurb: `A song: the ${style.name} style in the ${form.name} form (${formWords(form)}).${rolled && recipe.seed !== undefined ? rolledWords(recipe.seed, rolled) : ""}`,
         bars: bar,
         stepsPerBar: meter.bar,
         stepSeconds: 60 / recipe.tempo / meter.beat,
@@ -268,11 +328,13 @@ export function compileSong(recipe: SongRecipe, blocks: SongBlocks): Score
 }
 
 // Song links have a version of their own, a letter, so they never read as loop recipe links;
-// the fields after it are tagged by a letter as in recipe links.
+// the fields after it are tagged by a letter as in recipe links, a seed as "r" and base 36. Song
+// generator 1 has no version field yet: its rules may change until the first song listen.
 const songVersion = "a";
 const idPattern = /^[a-z0-9-]+$/;
+const maxSeed = 0xFF_FF_FF_FF;
 
-/** A song recipe as a short URL-safe string, e.g. "a.stest-pop.ftest-song.kcM.t112". */
+/** A song recipe as a short URL-safe string, e.g. "a.stest-pop.ftest-song.kcM.t112", or with a seed, "a.stest-pop.ftest-roll.kcM.t112.r2s8f". */
 export function encodeSong(recipe: SongRecipe): string
 {
     for (const id of [recipe.style, recipe.form])
@@ -280,8 +342,17 @@ export function encodeSong(recipe: SongRecipe): string
         if (!idPattern.test(id)) {throw new Error(`id "${id}" is not lowercase letters, digits and "-"`);}
     }
     if (!Number.isInteger(recipe.tempo) || recipe.tempo <= 0) {throw new Error(`tempo ${String(recipe.tempo)} is not a whole number of beats`);}
+    if (recipe.seed !== undefined && !(Number.isInteger(recipe.seed) && recipe.seed >= 0 && recipe.seed <= maxSeed)) {throw new Error(`seed ${String(recipe.seed)} is not a whole number from 0 to ${String(maxSeed)}`);}
     pitchClass(recipe.key.tonic);
-    return [songVersion, `s${recipe.style}`, `f${recipe.form}`, `k${keyField(recipe.key)}`, `t${String(recipe.tempo)}`].join(".");
+    return [songVersion, `s${recipe.style}`, `f${recipe.form}`, `k${keyField(recipe.key)}`, `t${String(recipe.tempo)}`, ...recipe.seed === undefined ? [] : [`r${recipe.seed.toString(36)}`]].join(".");
+}
+
+// A song link's seed field, base 36, or none; throws on one that isn't a seed.
+function decodeSeed(field: string | undefined): number | undefined
+{
+    if (field === undefined) {return undefined;}
+    if (!/^[0-9a-z]{1,7}$/.test(field) || Number.parseInt(field, 36) > maxSeed) {throw new Error(`bad seed "${field}"`);}
+    return Number.parseInt(field, 36);
 }
 
 /** The song recipe a string from `encodeSong` names; throws on a string that isn't one. */
@@ -291,13 +362,14 @@ export function decodeSong(text: string): SongRecipe
     if (head !== songVersion) {throw new Error(`song link version "${head ?? ""}" is not ${songVersion}`);}
     const values = new Map(fields.map(field => [field.charAt(0), field.slice(1)]));
     if (values.size !== fields.length) {throw new Error("a song link field appears twice");}
-    if ([...values.keys()].some(tag => !"sfkt".includes(tag) || tag === "")) {throw new Error("a song link has an unknown field");}
+    if ([...values.keys()].some(tag => !"sfktr".includes(tag) || tag === "")) {throw new Error("a song link has an unknown field");}
     const style = values.get("s") ?? "";
     const form = values.get("f") ?? "";
     const tempo = values.get("t") ?? "";
     if (!idPattern.test(style) || !idPattern.test(form)) {throw new Error("a song link needs a style and a form");}
     if (!/^[1-9]\d*$/.test(tempo)) {throw new Error("a song link needs a tempo");}
-    return { style, form, key: decodeKey(values.get("k") ?? ""), tempo: Number(tempo) };
+    const seed = decodeSeed(values.get("r"));
+    return { style, form, key: decodeKey(values.get("k") ?? ""), tempo: Number(tempo), ...seed === undefined ? {} : { seed } };
 }
 
 /** The section of a song a bar (from 0) falls in, and the bar within it (from 0); null for a loop or a bar outside it. */
