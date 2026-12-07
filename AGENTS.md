@@ -10,10 +10,10 @@ pnpm run ok  # => build + typecheck + lint:fix + test
 
 `pnpm run qa` is the same without `--fix`, and CI runs it too. `test` is the
 data check (`tools/check-data.mjs`), in Node with no browser and no audio, in
-about half a minute: every library tune, reference recipe and pairing of style
+about a minute: every library tune, reference recipe and pairing of style
 and progression compiles in range, links round-trip, references reproduce
 their library tunes, no trim names a tune or style that's gone, the melody
-generator's rules hold over 1,000 seeds per style and progression, and the
+generator's rules hold over 40 seeds per style and progression, and the
 workshop's dice keep their locks and make recipes that compile.
 
 **No browser tests, for now.** Larksong is private and has one listener, so

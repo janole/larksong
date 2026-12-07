@@ -1,5 +1,6 @@
 import type { Mode } from "../harmony.ts";
 import type { Blocks, Recipe } from "../recipe.ts";
+import { currentGenerator } from "../recipe.ts";
 import { melodies } from "./melodies.ts";
 import { motifs } from "./motifs.ts";
 import { progressions } from "./progressions.ts";
@@ -35,9 +36,31 @@ const labTunes: readonly (readonly [string, string, string, Mode, number])[] = [
     ["cosy-guitar", "evening-walk", "g", "major", 100],
 ];
 
-/** One recipe per style: its trim is levelled on it, and the checks play it in its own key and two others. Each plays its lab tune again. */
-export const references: readonly Reference[] = labTunes.map(([style, tune, tonic, mode, tempo]) => ({
-    recipe: { style, progression: tune, key: { tonic, mode }, tempo, melody: { written: tune } },
-    reproduces: tune,
-    ...tune === "walled-town" ? { differs: walledTownDifferences } : {},
-}));
+// The second set's styles have no lab tune, so each plays a seeded melody over a progression that
+// suits it: style, progression, tonic, mode, tempo and seed.
+const seededTunes: readonly (readonly [string, string, string, Mode, number, number])[] = [
+    ["lullaby", "rocking-chair", "f", "major", 66, 1],
+    ["sea-shanty", "high-seas", "d", "mixolydian", 92, 1],
+    ["harpsichord-dance", "round-the-fifths", "g", "major", 104, 1],
+    ["marimba-island", "sunlit-road", "c", "mixolydian", 108, 1],
+    ["winter-bells", "snowfall", "a", "major", 92, 1],
+    ["desert", "sandstorm", "d", "minor", 92, 1],
+    ["dungeon", "catacombs", "c", "minor", 70, 1],
+    ["title-fanfare", "quest-begins", "d", "major", 108, 1],
+    ["boss-fight", "the-chase", "e", "minor", 152, 1],
+    ["synthwave", "moonlit-shore", "f", "minor", 96, 1],
+    ["lo-fi", "golden-hour", "e", "major", 78, 1],
+    ["campfire", "green-hills", "a", "dorian", 66, 1],
+];
+
+/** One recipe per style: its trim is levelled on it, and the checks play it in its own key and two others. A lab style's plays its lab tune again; the second set's play a seeded melody. */
+export const references: readonly Reference[] = [
+    ...labTunes.map(([style, tune, tonic, mode, tempo]) => ({
+        recipe: { style, progression: tune, key: { tonic, mode }, tempo, melody: { written: tune } },
+        reproduces: tune,
+        ...tune === "walled-town" ? { differs: walledTownDifferences } : {},
+    })),
+    ...seededTunes.map(([style, progression, tonic, mode, tempo, seed]) => ({
+        recipe: { style, progression, key: { tonic, mode }, tempo, melody: { seed, density: "medium" as const, generator: currentGenerator } },
+    })),
+];
