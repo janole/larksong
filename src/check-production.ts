@@ -9,7 +9,7 @@ import { instrumentProblems, keyVariants, outOfRange } from "./check.ts";
 import { library } from "./library/index.ts";
 import type { Machine } from "./machine.ts";
 import { playOn } from "./machine.ts";
-import { auditions } from "./machines/auditions.ts";
+import { auditions, eightiesAuditions } from "./machines/auditions.ts";
 import { machines, onMachine } from "./machines/index.ts";
 import { compileScore } from "./notation.ts";
 import { defaultGate, effectsOn, gatedImpulse, reverbImpulse, reverbSettings } from "./production.ts";
@@ -198,10 +198,12 @@ function demoProblems(): string[]
     return problems;
 }
 
-// Every library tune, audition and reference recipe (in three keys), on every machine, turns no effect on.
+// Every library tune, machine-voice audition and reference recipe (in three keys), on every machine,
+// turns no effect on. The 1980s voices' auditions are new and may (the drum machines' gated toms).
 function loopProblems(): { problems: string[]; scores: number }
 {
-    const loops: Score[] = [...library, ...auditions, ...references.flatMap(({ recipe }) => keyVariants(recipe).map(variant => compile(variant, blocks)))];
+    const newer = new Set<string>(Object.values(eightiesAuditions));
+    const loops: Score[] = [...library, ...auditions.filter(score => !newer.has(score.id)), ...references.flatMap(({ recipe }) => keyVariants(recipe).map(variant => compile(variant, blocks)))];
     const problems: string[] = [];
     let scores = 0;
     for (const loop of loops)
@@ -222,6 +224,6 @@ export function productionCheck(): { problems: string[]; line: string }
 {
     const loops = loopProblems();
     const problems = [...impulseProblems(), ...scoreProblems(), ...machineProblems(), ...demoProblems(), ...loops.problems];
-    const line = `Production: the plate and the hall wait out their predelay, fall 45 dB or more and darken as they decay (the plate brighter), the gated reverb holds up until its gate and stops dead, all the same on every call; a score with every effect turns each on and 14 unsound ones throw; a machine scales the new sends; ${String(demos.length)} demos compile in range and turn on what they show; ${String(loops.scores)} loop scores (library, auditions, references in three keys, on every machine) turn none on`;
+    const line = `Production: the plate and the hall wait out their predelay, fall 45 dB or more and darken as they decay (the plate brighter), the gated reverb holds up until its gate and stops dead, all the same on every call; a score with every effect turns each on and 14 unsound ones throw; a machine scales the new sends; ${String(demos.length)} demos compile in range and turn on what they show; ${String(loops.scores)} loop scores (library, machine-voice auditions, references in three keys, on every machine) turn none on`;
     return { problems: problems.map(problem => `production: ${problem}`), line };
 }
