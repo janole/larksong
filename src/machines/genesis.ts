@@ -1,6 +1,7 @@
 // The Sega Genesis's voices: four-operator FM from its YM2612, and drums from FM and from the noise
 // channel of its SN76489. Operators are listed carriers first; a modulator names what it drives.
 
+import type { Machine } from "../machine.ts";
 import type { Instrument } from "../score.ts";
 
 /** The Genesis's voices by name. */
@@ -65,3 +66,23 @@ export const genesis = {
     // The noise channel: a short burst of bright noise.
     hat: { kind: "hit", level: 0.18, filter: "highpass", frequency: 7500, q: 0.7, decay: 0.025 },
 } satisfies Readonly<Record<string, Instrument>>;
+
+/** The Genesis as a machine: the FM lead, the FM piano on chords and figures, the lead held soft for pads, the twangy bass and its FM and noise drums, played nearly dry, as the console had no reverb. */
+export const genesisMachine: Machine = {
+    id: "genesis",
+    name: "Sega Genesis",
+    blurb: "four-operator FM: a reedy lead, a struck piano on the chords, a twangy slap bass and FM drums, nearly dry.",
+    roomSeconds: 0.9,
+    wet: 0.4,
+    parts: {
+        lead: { instrument: genesis.lead },
+        harmony: { instrument: genesis.piano, gain: 0.75 },
+        arp: { instrument: genesis.piano, gain: 0.65 },
+        pad: { instrument: genesis.lead, gain: 0.35 },
+        bass: { instrument: genesis.bass },
+        kick: { instrument: genesis.kick },
+        snare: { instrument: genesis.snare },
+        hat: { instrument: genesis.hat },
+        perc: { instrument: genesis.hat, gain: 0.8 },
+    },
+};

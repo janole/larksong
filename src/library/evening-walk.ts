@@ -22,7 +22,7 @@ export const eveningWalk: WrittenScore = {
     echo: { steps: 3, feedback: 0.25 },
     tracks: [
         {
-            name: "lead", instrument: { kind: "pulse", duty: 0.5, level: 0.3, vibrato: 8, cutoff: 2200, attack: 0.02, release: 0.05, sustain: 0.8 }, room: 0.3, echo: 0.15, gate: 0.9,
+            name: "lead", role: "lead", instrument: { kind: "pulse", duty: 0.5, level: 0.3, vibrato: 8, cutoff: 2200, attack: 0.02, release: 0.05, sustain: 0.8 }, room: 0.3, echo: 0.15, gate: 0.9,
             line: [
                 "d5:4 b4:2 d5:2 g5:4 e5:2 d5:2", "e5:6 g5:2 e5:4 b4:4", "c5:2 e5:2 g5:4 e5:2 c5:2 e5:4", "d5:8 _:2 a4:2 b4:2 d5:2",
                 "d5:4 b4:2 d5:2 g5:4 a5:2 b5:2", "b5:6 g5:2 e5:4 g5:4", "e5:2 g5:2 c6:4 a5:2 f#5:2 d5:4", "g5:10 _:6",
@@ -30,10 +30,10 @@ export const eveningWalk: WrittenScore = {
                 "e5:2 g5:2 b5:4 e6:4 d6:2 b5:2", "c6:4 e6:4 c6:2 g5:2 e5:4", "a5:2 c6:2 e6:4 d6:2 a5:2 f#5:4", "g5:12 _:4",
             ].join("|"),
         },
-        { name: "guitar", instrument: { kind: "pluck", level: 0.36, bright: 0.6, ring: 1.5 }, room: 0.2, pan: -0.25, line: seq(progression, guitar) },
-        { name: "bass", instrument: { kind: "sub", level: 0.1 }, gate: 0.85, line: seq(progression, bass) },
-        { name: "kick", instrument: { kind: "thump", level: 0.3, from: 105, to: 46, decay: 0.06 }, drum: ["9.......7.5.....", "9.......7......4"] },
-        { name: "brush", instrument: { kind: "hit", level: 0.14, filter: "bandpass", frequency: 2600, q: 0.6, decay: 0.05, attack: 0.006 }, pan: -0.1, room: 0.15, drum: ["....7.......7..."] },
-        { name: "shaker", instrument: { kind: "hit", level: 0.06, filter: "bandpass", frequency: 5200, q: 1, decay: 0.025, attack: 0.008 }, pan: 0.3, drum: ["5.2.5.2.5.2.5.2."] },
+        { name: "guitar", role: "harmony", instrument: { kind: "pluck", level: 0.36, bright: 0.6, ring: 1.5 }, room: 0.2, pan: -0.25, line: seq(progression, guitar) },
+        { name: "bass", role: "bass", instrument: { kind: "sub", level: 0.1 }, gate: 0.85, line: seq(progression, bass) },
+        { name: "kick", role: "kick", instrument: { kind: "thump", level: 0.3, from: 105, to: 46, decay: 0.06 }, drum: ["9.......7.5.....", "9.......7......4"] },
+        { name: "brush", role: "snare", instrument: { kind: "hit", level: 0.14, filter: "bandpass", frequency: 2600, q: 0.6, decay: 0.05, attack: 0.006 }, pan: -0.1, room: 0.15, drum: ["....7.......7..."] },
+        { name: "shaker", role: "hat", instrument: { kind: "hit", level: 0.06, filter: "bandpass", frequency: 5200, q: 1, decay: 0.025, attack: 0.008 }, pan: 0.3, drum: ["5.2.5.2.5.2.5.2."] },
     ],
 };

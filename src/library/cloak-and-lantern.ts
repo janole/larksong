@@ -25,7 +25,7 @@ export const cloakAndLantern: WrittenScore = {
     echo: { steps: 3, feedback: 0.3 },
     tracks: [
         {
-            name: "lead", instrument: { kind: "pulse", duty: 0.25, level: 0.26, vibrato: 10 }, echo: 0.22, room: 0.06, gate: 0.85,
+            name: "lead", role: "lead", instrument: { kind: "pulse", duty: 0.25, level: 0.26, vibrato: 10 }, echo: 0.22, room: 0.06, gate: 0.85,
             line: [
                 "a4:2 c5:2 e5:2 a5:4 g5:2 e5:2 _:2", "f5:2 e5:2 c5:2 a4:4 c5:2 d5:2 _:2", "e5:3 d5:1 c5:2 g4:4 c5:2 e5:2 g5:2", "d5:6 b4:2 d5:2 g5:2 f5:2 d5:2",
                 "a4:2 c5:2 e5:2 a5:4 b5:2 c6:2 _:2", "a5:2 f5:2 c5:2 f5:4 a5:2 g5:2 f5:2", "g5:3 f5:1 d5:2 b4:2 d5:2 g5:2 b5:4", "g#5:6 e5:2 b4:2 e5:2 g#5:2 b5:2",
@@ -33,10 +33,10 @@ export const cloakAndLantern: WrittenScore = {
                 "d6:2 a5:2 f5:2 d5:2 f5:2 a5:2 d6:2 f6:2", "d6:2 b5:2 g5:2 d5:2 g5:2 b5:2 d6:4", "e6:4 c6:2 g5:2 c6:2 e6:2 g6:4", "e6:2 b5:2 g#5:2 e5:2 g#5:2 b5:2 e6:2 _:2",
             ].join("|"),
         },
-        { name: "arp", instrument: { kind: "pulse", duty: 0.125, level: 0.09 }, pan: 0.35, echo: 0.15, gate: 0.7, line: seq(progression, arpeggios) },
-        { name: "bass", instrument: { kind: "triangle", level: 0.12 }, gate: 0.8, line: seq(progression, bass) },
-        { name: "kick", instrument: { kind: "thump", level: 0.34, from: 160, to: 50, decay: 0.04, wave: "triangle" }, drum: ["9.......9.5....."] },
-        { name: "snare", instrument: { kind: "hit", level: 0.28, filter: "bandpass", frequency: 2200, q: 0.5, decay: 0.035 }, drum: ["....9.......9...", "....9.......9...", "....9.......9...", "....9.......9.69"] },
-        { name: "hat", instrument: { kind: "hit", level: 0.08, frequency: 8000, decay: 0.012 }, pan: -0.2, drum: ["6.3.6.3.6.3.6.3."] },
+        { name: "arp", role: "arp", instrument: { kind: "pulse", duty: 0.125, level: 0.09 }, pan: 0.35, echo: 0.15, gate: 0.7, line: seq(progression, arpeggios) },
+        { name: "bass", role: "bass", instrument: { kind: "triangle", level: 0.12 }, gate: 0.8, line: seq(progression, bass) },
+        { name: "kick", role: "kick", instrument: { kind: "thump", level: 0.34, from: 160, to: 50, decay: 0.04, wave: "triangle" }, drum: ["9.......9.5....."] },
+        { name: "snare", role: "snare", instrument: { kind: "hit", level: 0.28, filter: "bandpass", frequency: 2200, q: 0.5, decay: 0.035 }, drum: ["....9.......9...", "....9.......9...", "....9.......9...", "....9.......9.69"] },
+        { name: "hat", role: "hat", instrument: { kind: "hit", level: 0.08, frequency: 8000, decay: 0.012 }, pan: -0.2, drum: ["6.3.6.3.6.3.6.3."] },
     ],
 };

@@ -1,0 +1,63 @@
+// A machine plays any tune in its own voices: each track's role (lead, harmony, bass, ...) picks
+// one of the machine's instruments, with an octave shift where its range needs one, and the
+// machine sets the room. A machine is data, like a score, so it can go into a link later.
+
+import type { Chorus, Instrument, Role, Score, Track } from "./score.ts";
+
+/** What a machine plays one role with. */
+export interface MachinePart {
+    instrument: Instrument;
+    /** Moves the track's notes by whole octaves; none by default. Ignored on drum tracks. */
+    octave?: number;
+    /** Scales the instrument's level, for a voice that plays a quieter role here than the one it was made for; 1 by default. */
+    gain?: number;
+    /** A chorus on the track; none by default. */
+    chorus?: Chorus;
+}
+
+/** An iconic synth or console as a way to play any tune: its voice for each role, its room, and how wet it plays. */
+export interface Machine {
+    /** A stable, URL-safe id. */
+    id: string;
+    name: string;
+    blurb: string;
+    /** The voice for each role; a role left out keeps the tune's own instrument (the DX7 and the Juno had no drums). */
+    parts: Readonly<Partial<Record<Role, MachinePart>>>;
+    /** The room's length in seconds; the tune's by default. */
+    roomSeconds?: number;
+    /** Scales every track's room and echo sends: below 1 for the consoles, which had no reverb; 1 by default. */
+    wet?: number;
+}
+
+// A line with every note moved by whole octaves, e.g. "[c4 e4]:2 bb3:2" up one is "[c5 e5]:2 bb4:2".
+function shiftLine(line: string, octaves: number): string
+{
+    return line.replaceAll(/\b([a-g][#b]?)(\d)\b/g, (_, name: string, octave: string) => `${name}${String(Number(octave) + octaves)}`);
+}
+
+// A track as the machine plays it: its role's voice if the machine has one, the sends scaled either way.
+function machineTrack(track: Track, part: MachinePart | undefined, wet: number): Track
+{
+    const sends = { ...track.room === undefined ? {} : { room: track.room * wet }, ...track.echo === undefined ? {} : { echo: track.echo * wet } };
+    if (!part) {return { ...track, ...sends };}
+    const { chorus: _chorus, ...rest } = track;
+    const instrument = { ...part.instrument, level: part.instrument.level * (part.gain ?? 1) };
+    const notes = "line" in rest && part.octave ? { line: shiftLine(rest.line, part.octave) } : {};
+    return { ...rest, ...sends, instrument, ...notes, ...part.chorus ? { chorus: part.chorus } : {} };
+}
+
+/** A score played on a machine at the given trim: every track whose role the machine has a voice for takes it. A machine with no parts (the original) gives the score back as it is. */
+export function playOn(score: Score, machine: Machine, trim: number): Score
+{
+    if (Object.keys(machine.parts).length === 0) {return score;}
+    const wet = machine.wet ?? 1;
+    return {
+        ...score,
+        id: `${score.id}@${machine.id}`,
+        name: `${score.name} · ${machine.name}`,
+        blurb: `${score.blurb} Played on the ${machine.name}: ${machine.blurb}`,
+        roomSeconds: machine.roomSeconds ?? score.roomSeconds,
+        trim,
+        tracks: score.tracks.map(track => machineTrack(track, machine.parts[track.role], wet)),
+    };
+}

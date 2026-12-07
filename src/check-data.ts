@@ -1,5 +1,5 @@
 // The checks that need no audio, run in Node by `pnpm run test` (part of `ok` and `qa`) in a few
-// seconds: every library tune, machine-voice audition and recipe compiles with its notes in range
+// seconds: every library tune, machine-voice audition and recipe, on every machine too, compiles with its notes in range
 // and its instruments wired soundly, no trim file names a tune, style or voice that isn't there,
 // every reference recipe survives its link and reproduces
 // the library tune it was written from, every pairing of style and progression compiles (with a
@@ -8,12 +8,13 @@
 // export reads back as written. Levels need a render, a manual step: see renderCheck in check.ts.
 
 import { blocks, references } from "./blocks/index.ts";
-import { differences, guideMelody, instrumentProblems, keyVariants, outOfRange, pairings } from "./check.ts";
+import { differences, guideMelody, instrumentProblems, keyVariants, machineTunes, outOfRange, pairings } from "./check.ts";
 import type { Chord, Meter, Mode } from "./harmony.ts";
 import { meters, modes } from "./harmony.ts";
 import { library } from "./library/index.ts";
 import libraryTrims from "./library/trims.json" with { type: "json" };
 import { auditions, auditionTrimIds } from "./machines/auditions.ts";
+import { machines, machineTrims, onMachine } from "./machines/index.ts";
 import type { ComposedMelody, MelodyNote } from "./melody.ts";
 import { chordAt, chordTones, composeMelody, densities, forms, generateMelody, parseCell, strongSteps } from "./melody.ts";
 import { sequence } from "./random.ts";
@@ -21,6 +22,7 @@ import type { Rating } from "./ratings.ts";
 import { formatRatings, parseRatings } from "./ratings.ts";
 import type { Accompaniment, Recipe, Style } from "./recipe.ts";
 import { accompanimentFor, compile, currentGenerator, decodeRecipe, encodeRecipe, generators, progressionBars } from "./recipe.ts";
+import type { Role, Score } from "./score.ts";
 import type { Part } from "./workshop.ts";
 import { fittingMelodies, parts, rollRecipe } from "./workshop.ts";
 
@@ -317,6 +319,7 @@ function recipeProblems(recipe: Recipe, reproduces: { id: string; differs?: Read
         const score = compile(recipe, blocks);
         const found = outOfRange(score);
         if (JSON.stringify(decodeRecipe(link)) !== JSON.stringify(recipe)) {found.push("its link does not decode to the same recipe");}
+        found.push(...onEveryMachine(score, "played"));
         if (reproduces)
         {
             const tune = library.find(entry => entry.id === reproduces.id);
@@ -342,29 +345,56 @@ function trimProblems(): { failures: string[]; unlevelled: string[] }
         ...Object.keys(libraryTrims).filter(id => !tuneIds.includes(id)).map(id => `${id}: trim for a tune not in the library; remove it from src/library/trims.json`),
         ...Object.keys(blocks.trims).filter(id => !styleIds.includes(id)).map(id => `style ${id}: trim for a style that doesn't exist; remove it from src/blocks/trims.json`),
         ...auditionTrimIds.filter(id => !voiceIds.includes(id)).map(id => `voice ${id}: trim for a machine voice that has no audition; remove it from src/machines/trims.json`),
+        ...Object.entries(machineTrims).flatMap(([machine, trims]) => machines.some(entry => entry.id === machine && machine !== "original")
+            ? Object.keys(trims ?? {}).filter(id => !tuneIds.includes(id)).map(id => `${id} on ${machine}: trim for a tune not in the library; remove it from src/machines/tune-trims.json`)
+            : [`machine ${machine}: trims for a machine that doesn't exist or plays tunes as written; remove it from src/machines/tune-trims.json`]),
     ];
     const unlevelled = [
         ...tuneIds.filter(id => !(id in libraryTrims)),
         ...styleIds.filter(id => !(id in blocks.trims)).map(id => `style ${id}`),
         ...voiceIds.filter(id => !auditionTrimIds.includes(id)).map(id => `voice ${id}`),
+        ...machines.filter(machine => machine.id !== "original").flatMap(machine => tuneIds.filter(id => machineTrims[machine.id]?.[id] === undefined).map(id => `${id} on ${machine.id}`)),
     ];
     return { failures, unlevelled };
 }
 
-// What is wrong with the written scores, the library's and the machine voices' auditions: a note out of range, unsound instrument settings, a bar that doesn't add up.
+// What is wrong with a score: a note out of range, unsound instrument settings, a bar that doesn't add up.
+function scoreProblems(score: Score, where = score.id): string[]
+{
+    try
+    {
+        return [...outOfRange(score), ...instrumentProblems(score)].map(problem => `${where}: ${problem}`);
+    }
+    catch (error)
+    {
+        return [`${where} does not compile: ${String(error)}`];
+    }
+}
+
+// What is wrong with the written scores: the library's, the machine voices' auditions and every library tune on every machine.
 function writtenProblems(): string[]
 {
-    return [...library, ...auditions].flatMap(score =>
+    return [...library, ...auditions, ...machineTunes()].flatMap(score => scoreProblems(score));
+}
+
+// The melodic roles every machine but the original must give a voice, so no tune plays half on the machine and half as written.
+const melodicRoles: readonly Role[] = ["lead", "harmony", "bass", "pad", "arp"];
+
+// What is wrong with the machines themselves: a repeated id, or a melodic role left to the tune.
+function machineProblems(): string[]
+{
+    const found = machines.filter((machine, index) => machines.findIndex(entry => entry.id === machine.id) !== index).map(machine => `machine ${machine.id} appears twice`);
+    for (const machine of machines.filter(entry => entry.id !== "original"))
     {
-        try
-        {
-            return [...outOfRange(score), ...instrumentProblems(score)].map(problem => `${score.id}: ${problem}`);
-        }
-        catch (error)
-        {
-            return [`${score.id} does not compile: ${String(error)}`];
-        }
-    });
+        found.push(...melodicRoles.filter(role => !machine.parts[role]).map(role => `machine ${machine.id} has no voice for the ${role}`));
+    }
+    return found;
+}
+
+// A compiled score on every machine but the original, as problems, each named `where` on the machine.
+function onEveryMachine(score: Score, where: string): string[]
+{
+    return machines.filter(machine => machine.id !== "original").flatMap(machine => scoreProblems(onMachine(score, machine.id), `${where} on ${machine.id}`));
 }
 
 /** Rolls `count` recipes from the last one with a random set of parts rolled each time, and lists what is wrong: a recipe that doesn't compile in range or survive its link, a kept part that changed (unless it had to: a tempo outside the new style's range, a written melody that no longer fits), or a part rolled alone that came back the same. */
@@ -421,7 +451,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     const trims = trimProblems();
     const failures: string[] = [...trims.failures, ...ratingProblems(), ...frozenProblems(), ...cellProblems(), ...accompanimentProblems()];
     failures.push(...blocks.styles.filter(style => !references.some(reference => reference.recipe.style === style.id)).map(style => `style ${style.id} has no reference recipe`));
-    failures.push(...writtenProblems());
+    failures.push(...writtenProblems(), ...machineProblems());
     for (const { recipe, reproduces, differs } of references)
     {
         for (const [index, variant] of keyVariants(recipe).entries()) {failures.push(...recipeProblems(variant, index === 0 && reproduces !== undefined ? { id: reproduces, differs } : null));}
@@ -441,7 +471,8 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
             accompanied++;
             try
             {
-                failures.push(...outOfRange(compile(recipe, { ...blocks, melodies: [guideMelody(progression, style.meter)] }, accompaniment)).map(problem => `${where}: ${problem}`));
+                const score = compile(recipe, { ...blocks, melodies: [guideMelody(progression, style.meter)] }, accompaniment);
+                failures.push(...outOfRange(score).map(problem => `${where}: ${problem}`), ...onEveryMachine(score, where));
             }
             catch (error)
             {
@@ -461,6 +492,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         ...trims.unlevelled.length > 0 ? [`Not levelled yet, playing at trim 1: ${trims.unlevelled.join(", ")} (run await larksong.level() in the page to level them)`] : [],
         `${String(library.length)} library tunes, ${String(auditions.length)} machine-voice auditions and ${String(references.length * 3)} reference recipes compile, in range`,
         `${String(all.length)} pairings with a stand-in melody (${String(accompanied)} with every accompaniment variant in A and in B) and ${String(seeded.recipes)} with a generated one compile, in range`,
+        `On each of ${String(machines.length - 1)} machines (${machines.filter(machine => machine.id !== "original").map(machine => machine.name).join(", ")}), every library tune, reference recipe and accompanied pairing compiles in range`,
         `${String(rolls)} workshop rolls keep their locks and compile, in range`,
         `${String(frozenLeads.length)} rated generator-1 links play as they did; every style has at least 8 rhythm cells per density`,
         `${String(melodies.melodies)} melodies by generator ${String(currentGenerator)}: every strong beat a chord tone, no clash with a chord, every leap turned back by step; widest move ${String(melodies.widestMove)} semitones, widest span ${String(melodies.widestSpan)}, fewest steps ${(melodies.fewestSteps * 100).toFixed(0)} % of moves`,

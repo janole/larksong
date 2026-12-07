@@ -1,6 +1,7 @@
 // The Roland Juno-106's voices: one oscillator's sawtooth, pulse and sub octave into a resonant
 // 24 dB lowpass, and its chorus. The Juno had no drums.
 
+import type { Machine } from "../machine.ts";
 import type { Chorus, Instrument } from "../score.ts";
 
 /** The Juno's chorus modes I and II: one delay swung slowly, opposite on each side. */
@@ -11,6 +12,19 @@ export const junoChorus = {
 
 /** The Juno's voices by name; pads and strings are meant to play through its chorus. */
 export const juno = {
+    // Sawtooth and pulse into a lowpass that opens on each note and follows the pitch: a lead.
+    lead: {
+        kind: "analog",
+        level: 0.14,
+        saw: 0.7,
+        pulse: 0.4,
+        duty: 0.4,
+        filter: { type: "lowpass", cutoff: 1400, resonance: 4, amount: 1.5, decay: 0.3, sustain: 0.3, track: 0.6 },
+        attack: 0.01,
+        decay: 0.4,
+        sustain: 0.85,
+        release: 0.12,
+    },
     // Sawtooth and a slowly swept pulse, swelling in, the filter opening a little as it does.
     pad: {
         kind: "analog",
@@ -66,3 +80,18 @@ export const juno = {
         release: 0.2,
     },
 } satisfies Readonly<Record<string, Instrument>>;
+
+/** The Juno as a machine: a filtered lead an octave down (its filter thins out above e6), brass stabs on chords and figures, the pad through chorus II, the snapping bass; it had no drums, so the tune keeps its own. */
+export const junoMachine: Machine = {
+    id: "juno",
+    name: "Juno-106",
+    blurb: "warm analog through its chorus: a filtered lead, brass stabs on the chords, a swelling pad and a squelchy bass.",
+    roomSeconds: 2,
+    parts: {
+        lead: { instrument: juno.lead, octave: -1, chorus: junoChorus.one },
+        harmony: { instrument: juno.brass, gain: 0.7, chorus: junoChorus.one },
+        arp: { instrument: juno.brass, octave: -1, gain: 0.6, chorus: junoChorus.one },
+        pad: { instrument: juno.pad, chorus: junoChorus.two },
+        bass: { instrument: juno.bass },
+    },
+};

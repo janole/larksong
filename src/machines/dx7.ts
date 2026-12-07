@@ -1,6 +1,7 @@
 // The Yamaha DX7's voices: six-operator FM. Operators are listed carriers first; a modulator names
 // the operators it drives. After the famous factory sounds, written from their wiring, not copied.
 
+import type { Machine } from "../machine.ts";
 import type { Instrument } from "../score.ts";
 
 /** The DX7's voices by name. */
@@ -55,3 +56,18 @@ export const dx7 = {
         ],
     },
 } satisfies Readonly<Record<string, Instrument>>;
+
+/** The DX7 as a machine: bells on the tune, the electric piano on chords and figures, brass for pads and the plucky bass; it had no drums, so the tune keeps its own. */
+export const dx7Machine: Machine = {
+    id: "dx7",
+    name: "DX7",
+    blurb: "glassy FM bells on the tune, the electric piano on the chords, brass pads and a plucky FM bass.",
+    roomSeconds: 2.2,
+    parts: {
+        lead: { instrument: dx7.bells },
+        harmony: { instrument: dx7.epiano, gain: 0.7 },
+        arp: { instrument: dx7.epiano, gain: 0.6 },
+        pad: { instrument: dx7.brass, gain: 0.45 },
+        bass: { instrument: dx7.bass, gain: 0.85 },
+    },
+};

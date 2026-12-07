@@ -26,10 +26,11 @@ The sources are strict TypeScript modules under `src/`, built with [Vite](https:
 
 The three layers stay apart: instruments (how a note sounds), tunes (which notes, as data) and the scheduler (when they sound, on the audio clock).
 
-- `src/score.ts`: the `Score` type. A score is plain data: name, style, key, tempo, meter, bars, steps per bar, step time, swing, room, echo, trim and tracks. A track names its instrument by kind with its settings (`{ kind: "pluck", level: 0.26, bright: 0.55, ring: 1.3 }`), and holds its notes as a line in the notation (or drum bars), its pan, its room and echo sends, its gate and an optional chorus.
+- `src/score.ts`: the `Score` type. A score is plain data: name, style, key, tempo, meter, bars, steps per bar, step time, swing, room, echo, trim and tracks. A track names its instrument by kind with its settings (`{ kind: "pluck", level: 0.26, bright: 0.55, ring: 1.3 }`), and its role (`lead`, `harmony`, `bass`, `pad`, `arp`, `kick`, `snare`, `hat` or `perc`, so a machine knows which of its voices plays it), and holds its notes as a line in the notation (or drum bars), its pan, its room and echo sends, its gate and an optional chorus.
 - `src/notation.ts`: note names to MIDI and the bar parser. A bar is `<note>:<steps>`, `[<note> <note>]:<steps>` for a chord and `_:<steps>` for a rest; a drum bar is one character per step, a digit for a hit and `.` for none. A bar that doesn't add up to the score's steps per bar throws.
 - `src/voices.ts`: the twelve instruments, one function per kind from its settings to a voice that plays one event, and each pitched kind's note range (`ranges`). The lab's nine: pulse, triangle, flute, struck metal, plucked string, pad, round bass, thump, noise hit. The machines' three: `fm` (two to six operators, each a sine at a ratio of the note with its own envelope, wired by the operators it modulates, one or more with self-feedback), `analog` (sawtooth, pulse with a width sweep and a sub octave into a resonant lowpass, steeper with two stages, an envelope on the cutoff and optional drive) and `sid` (the C64's triangle, sawtooth, pulse with a width sweep and pitched noise, ring modulation, hard sync, the multimode filter, and chords as fast arpeggios). `fm` and `sid` play drums with a fixed `note` and a pitch `sweep`.
-- `src/machines/`: the voices of the first four machines, one file each (`dx7.ts`, `juno.ts` with the Juno's chorus modes, `genesis.ts`, `c64.ts`), and `auditions.ts`, one short score per voice (a kit counts as one) so each can be heard, levelled and render-checked on its own. `trims.json` holds each audition's trim, as `larksong.level()` measures it in the page.
+- `src/machine.ts`: the `Machine` type and `playOn`, which plays a score on a machine: each track takes the machine's voice for its role (see "Machines" below).
+- `src/machines/`: the first four machines, one file each with its voices and the machine that plays tunes with them (`dx7.ts`, `juno.ts` with the Juno's chorus modes, `genesis.ts`, `c64.ts`); `index.ts`, the list of machines with "Original" first, and `onMachine`; and `auditions.ts`, one short score per voice (a kit counts as one) so each can be heard, levelled and render-checked on its own. `trims.json` holds each audition's trim and `tune-trims.json` each library tune's trim on each machine, as `larksong.level()` measures them in the page.
 - `src/player.ts`: plays a score on an `AudioContext` through its tracks' choruses, its room, its echo and the master limiter, with a look-ahead scheduler 1.5 s ahead so a background tab keeps playing. Stopping fades the notes and lets the room and echo ring out.
 - `src/render.ts`: renders a score with an `OfflineAudioContext` and measures it: peak, RMS and the largest sample-to-sample step, after the limiter.
 - `src/check.ts`: what the render check and the levelling measure in the page: notes against each instrument's range, level, the quietest bar, the difference between two renders, and the trim that reaches the target RMS of 0.065; and `renderCheck`, the render check itself.
@@ -141,29 +142,50 @@ larksong.player.play(rolled)   // a medium melody from seed 100 over the same ch
 
 ## Checking and levelling tunes
 
-`pnpm run test` (part of `ok` and `qa`) is the data check: it runs in Node, with no browser and no audio, in about half a minute. Every library tune and machine-voice audition must compile with each note inside its instrument's range and its instruments set up soundly (FM operators modulate only operators listed before them, with a carrier among them; a pitched drum has a fixed note in range; a pulse width and its sweep stay inside the period), and `src/library/trims.json`, `src/blocks/trims.json` and `src/machines/trims.json` must name no tune, style or voice that isn't there; one without a trim plays at trim 1 and is listed as not levelled. Every style needs a reference recipe (in `src/blocks/index.ts`), checked in its own key and in two others of its mode, a fourth and a sixth up: it must compile in range and its link must decode back to the same recipe, and one written from a library tune must reproduce that tune note for note (instruments, mix, timing and every note), or differ in exactly the bars it declares. Every pairing of a style and a progression, in three keys (the style's own tonic, a fourth and a sixth up, in the progression's mode), must compile in range with a stand-in melody of each chord's root, third and fifth a beat each, once per accompaniment needed to play every variant of every group in the A and in the B section, and with a generated melody in each density, whose link must survive too. The melody generator's rules are checked over 1,000 seeds per style and progression, and its variety reported (see "Generated melodies"). Every pairing also compiles with a melody by each generator version. The workshop's dice roll 2,000 times, each time a random set of parts: every recipe must compile in range and survive its link, every part not rolled must stay as it was (but for the mending above), and a part rolled alone must change. Over 500 seeds per style, every variant must be picked in each section, and the same seed must pick the same twice; a written melody and generator 1 must play the tracks as written. The verdict export must read back as written.
+`pnpm run test` (part of `ok` and `qa`) is the data check: it runs in Node, with no browser and no audio, in about half a minute. Every library tune and machine-voice audition, and every library tune on every machine, must compile with each note inside its instrument's range and its instruments set up soundly (FM operators modulate only operators listed before them, with a carrier among them; a pitched drum has a fixed note in range; a pulse width and its sweep stay inside the period), and `src/library/trims.json`, `src/blocks/trims.json`, `src/machines/trims.json` and `src/machines/tune-trims.json` must name no tune, style, voice or machine that isn't there; one without a trim plays at trim 1 and is listed as not levelled. Every style needs a reference recipe (in `src/blocks/index.ts`), checked in its own key and in two others of its mode, a fourth and a sixth up: it must compile in range and its link must decode back to the same recipe, and one written from a library tune must reproduce that tune note for note (instruments, mix, timing and every note), or differ in exactly the bars it declares. Every pairing of a style and a progression, in three keys (the style's own tonic, a fourth and a sixth up, in the progression's mode), must compile in range with a stand-in melody of each chord's root, third and fifth a beat each, once per accompaniment needed to play every variant of every group in the A and in the B section (and so must the reference recipes, on every machine too), and with a generated melody in each density, whose link must survive too. The melody generator's rules are checked over 1,000 seeds per style and progression, and its variety reported (see "Generated melodies"). Every pairing also compiles with a melody by each generator version. The workshop's dice roll 2,000 times, each time a random set of parts: every recipe must compile in range and survive its link, every part not rolled must stay as it was (but for the mending above), and a part rolled alone must change. Over 500 seeds per style, every variant must be picked in each section, and the same seed must pick the same twice; a written melody and generator 1 must play the tracks as written. The verdict export must read back as written.
 
-Levels need a render, and rendering is heavy, so the render check is a manual step and part of no gate: run it when you want to, for instance after a change to an instrument or the mix. Open the built `dist/index.html` in Chrome and, in the console, run `await larksong.renderCheck()` (add `{ pairings: true }` for every pairing too, which takes some minutes). It renders one tune at a time and logs a line per tune. A library tune, reference recipe or machine-voice audition fails when a bar is silent (RMS under 0.005), its RMS after the limiter is outside 0.05 to 0.08, its peak is above 0.5, its trim is stale (its RMS is more than 1 % off 0.065, checked in a reference's own key only), or two renders differ by more than 1e-6. A pairing with the stand-in melody must keep every bar audible and land in the RMS window at the style's trim, with its peak at most 0.52 (the stand-in's notes meet the accompaniment's by chance, and the limiter lets the odd transient past 0.5). Chromium's oscillators are not bit-exact from one render to the next, so two renders of a tune differ by a few float32 steps (about 1e-7); the check allows that and nothing more.
+Levels need a render, and rendering is heavy, so the render check is a manual step and part of no gate: run it when you want to, for instance after a change to an instrument or the mix. Open the built `dist/index.html` in Chrome and, in the console, run `await larksong.renderCheck()` (add `{ pairings: true }` for every pairing too, which takes some minutes). It renders one tune at a time and logs a line per tune. A library tune, reference recipe, machine-voice audition or library tune on a machine fails when a bar is silent (RMS under 0.005), its RMS after the limiter is outside 0.05 to 0.08, its peak is above 0.5, its trim is stale (its RMS is more than 1 % off 0.065, checked in a reference's own key only), or two renders differ by more than 1e-6. A pairing with the stand-in melody must keep every bar audible and land in the RMS window at the style's trim, with its peak at most 0.52 (the stand-in's notes meet the accompaniment's by chance, and the limiter lets the odd transient past 0.5). Chromium's oscillators are not bit-exact from one render to the next, so two renders of a tune differ by a few float32 steps (about 1e-7); the check allows that and nothing more.
 
 Each tune plays at a trim that brings it to RMS 0.065, and a style's trim, levelled on its reference recipe, is what any recipe in that style plays at. Nobody sets one by hand: after adding or changing tunes or styles, open the built `dist/index.html` in Chrome and, in the console, run
 
 ```js
-await larksong.level()  // renders every tune and prints src/library/trims.json, src/blocks/trims.json and src/machines/trims.json
+await larksong.level()  // renders every tune and prints src/library/trims.json, src/blocks/trims.json, src/machines/trims.json and src/machines/tune-trims.json
 ```
 
-then paste the three files in and commit them. Until then a new tune, style or machine voice plays at trim 1. To measure one tune by hand, in the same console:
+then paste the four files in and commit them. Until then a new tune, style or machine voice, or a tune on a machine, plays at trim 1. To measure one tune by hand, in the same console:
 
 ```js
 await larksong.measure(larksong.library[0])  // => { seconds, peak, rms, jump }
 await larksong.inspect(larksong.library[0])  // => everything the render check looks at
 ```
 
-## Machine voices
+## Machines
 
-The voices the machines will play tunes with (DX7, Juno-106, Sega Genesis, Commodore 64) can each be heard alone on a short audition, from the console of the built page:
+A machine plays any tune in the voices of an iconic synth or console. Each track has a role, and a machine gives each role one of its voices, an octave shift where the voice's range needs one, a level against the machine's other voices and its chorus, and sets its own room (the consoles play nearly dry, as they had no reverb). A role a machine has no voice for keeps the tune's instrument: the DX7 and the Juno had no drums, so they play the tune's own. "Original" plays the tune as written and is the default.
+
+| Machine | Lead | Chords (`harmony`) and figures (`arp`) | Pad | Bass | Drums |
+| --- | --- | --- | --- | --- | --- |
+| `dx7` DX7 | FM bells | FM electric piano | FM brass, soft | FM bass | the tune's |
+| `juno` Juno-106 | analog lead, an octave down, chorus I | analog brass (figures an octave down), chorus I | analog pad, chorus II | analog bass | the tune's |
+| `genesis` Sega Genesis | FM lead | FM piano | the FM lead, soft | FM bass | FM kick and snare, noise hats |
+| `c64` Commodore 64 | swept pulse | chords as fast arpeggios | the same, softer | filtered pulse | SID drums |
+
+The page has no machine switch yet; from the console of the built page:
 
 ```js
-larksong.auditions.map(score => score.id)  // dx7-epiano, juno-pad, genesis-drums, c64-arp, ...
+larksong.machines.map(machine => machine.id)  // original, dx7, juno, genesis, c64
+larksong.playOn("mothlight", "c64")            // plays Mothlight on the C64; Space or Play stops it
+larksong.onMachine(larksong.library[0], "dx7") // the score itself, to measure or inspect
+```
+
+Each tune on each machine plays at its own trim from `src/machines/tune-trims.json`, levelled like any tune; until then at trim 1, and the render check fails it as stale.
+
+### Machine voices
+
+Each voice can also be heard alone on a short audition:
+
+```js
+larksong.auditions.map(score => score.id)  // dx7-epiano, juno-lead, juno-pad, genesis-drums, c64-arp, ...
 larksong.audition("juno-pad")              // plays it; Space or Play stops it
 ```
 

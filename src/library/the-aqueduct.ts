@@ -22,7 +22,7 @@ export const theAqueduct: WrittenScore = {
     echo: { steps: 3, feedback: 0.45 },
     tracks: [
         {
-            name: "bell", instrument: { kind: "struck", level: 0.16, partials: [[1, 1, 0.6], [2.76, 0.35, 0.22], [5.4, 0.15, 0.07]] }, room: 0.5, echo: 0.3, pan: 0.2,
+            name: "bell", role: "lead", instrument: { kind: "struck", level: 0.16, partials: [[1, 1, 0.6], [2.76, 0.35, 0.22], [5.4, 0.15, 0.07]] }, room: 0.5, echo: 0.3, pan: 0.2,
             line: [
                 "_:4 f#5:6 d5:6", "b5:10 a5:6", "f#5:8 a5:8", "e5:12 _:4",
                 "_:4 f#5:6 b5:6", "d6:10 b5:6", "g5:8 e5:8", "f#5:12 _:4",
@@ -30,8 +30,8 @@ export const theAqueduct: WrittenScore = {
                 "_:4 b5:4 g5:8", "a5:8 e5:8", "f#5:16", "_:16",
             ].join("|"),
         },
-        { name: "harp", instrument: { kind: "pluck", level: 0.32, bright: 0.7, ring: 2 }, room: 0.35, echo: 0.3, pan: -0.2, line: seq(progression, harp) },
-        { name: "pad", instrument: { kind: "pad", level: 0.04, cutoff: 700, attack: 1.2, release: 0.9 }, room: 0.4, gate: 1, line: seq(progression, pad) },
-        { name: "bass", instrument: { kind: "sub", level: 0.08 }, gate: 0.97, line: seq(progression, bass) },
+        { name: "harp", role: "arp", instrument: { kind: "pluck", level: 0.32, bright: 0.7, ring: 2 }, room: 0.35, echo: 0.3, pan: -0.2, line: seq(progression, harp) },
+        { name: "pad", role: "pad", instrument: { kind: "pad", level: 0.04, cutoff: 700, attack: 1.2, release: 0.9 }, room: 0.4, gate: 1, line: seq(progression, pad) },
+        { name: "bass", role: "bass", instrument: { kind: "sub", level: 0.08 }, gate: 0.97, line: seq(progression, bass) },
     ],
 };
