@@ -297,8 +297,8 @@ function showConsole(shown: Score | null, playing: Score | null): void
 {
     screen.show(shown);
     ui.wsPlay.disabled = shown === null;
-    ui.wsPlay.setAttribute("aria-label", playing ? `Stop ${playing.name}` : shown ? `Play ${shown.name}` : "Play");
-    ui.wsPlay.dataset.state = playing ? "play" : "stop";
+    ui.wsPlay.setAttribute("aria-label", shown ? `Play ${shown.name}` : "Play");
+    ui.wsPlay.setAttribute("aria-pressed", String(playing !== null));
     ui.wsState.dataset.state = playing ? "play" : "stop";
     ui.wsName.textContent = shown?.name ?? "No tune yet";
     ui.wsFacts.textContent = shown ? `${shown.style}, ${shown.key}, ${String(shown.tempo)} BPM in ${shown.meter}` : "";
