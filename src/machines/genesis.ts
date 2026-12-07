@@ -18,15 +18,16 @@ export const genesis = {
             { ratio: 2, level: 1.5, to: [2], decay: 0.06, sustain: 0.1, release: 0.06 },
         ],
     },
-    // All four in a stack, the last with feedback: a reedy, brassy lead.
+    // Two pairs, as the YM2612's fourth algorithm wires them: a brassy pair whose feedback
+    // modulator settles after the front, and a reedy pair an octave up. No modulator drives another.
     lead: {
         kind: "fm",
         level: 0.22,
         operators: [
-            { ratio: 1, level: 1, attack: 0.005, decay: 0.4, sustain: 0.8, release: 0.08 },
-            { ratio: 1, level: 1.4, to: [0], decay: 0.5, sustain: 0.6, release: 0.08 },
-            { ratio: 2, level: 0.9, to: [1], decay: 0.3, sustain: 0.4, release: 0.08 },
-            { ratio: 1, level: 0.7, to: [2], feedback: 0.8, decay: 0.3, sustain: 0.5, release: 0.08 },
+            { ratio: 1, level: 0.8, attack: 0.005, decay: 0.4, sustain: 0.8, release: 0.08 },
+            { ratio: 1, level: 1.5, to: [0], feedback: 0.5, decay: 0.3, sustain: 0.5, release: 0.08 },
+            { ratio: 2, level: 0.25, attack: 0.005, decay: 0.3, sustain: 0.6, release: 0.08 },
+            { ratio: 1, level: 0.9, to: [2], decay: 0.2, sustain: 0.4, release: 0.08 },
         ],
     },
     // A struck electric piano with a bell on top.
