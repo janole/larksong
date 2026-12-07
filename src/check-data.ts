@@ -17,7 +17,7 @@ import libraryTrims from "./library/trims.json" with { type: "json" };
 import { auditions, auditionTrimIds } from "./machines/auditions.ts";
 import { machines, machineTrims, onMachine } from "./machines/index.ts";
 import type { ComposedMelody, MelodyNote, MotifBars, MotifNote } from "./melody.ts";
-import { chordAt, chordTones, composeMelody, densities, forms, generateMelody, parseCell, parseMotif, strongSteps } from "./melody.ts";
+import { chordAt, chordTones, composeMelody, densities, forms, generateMelody, isCrossRelation, parseCell, parseMotif, strongSteps } from "./melody.ts";
 import { sequence } from "./random.ts";
 import type { Rating } from "./ratings.ts";
 import { formatRatings, parseRatings } from "./ratings.ts";
@@ -89,6 +89,12 @@ function harmonyProblems(melody: readonly (readonly MelodyNote[])[], bars: reado
             if (entry.note !== null && chord && clashes(chord, mode).includes(degree(entry.note))) {found.push(`bar ${String(b + 1)} step ${String(starts[i] ?? 0)} clashes with the chord`);}
         });
     });
+    const notes = melody.flatMap((bar, b) => bar.flatMap(entry => entry.note === null ? [] : [{ note: entry.note, bar: b + 1 }]));
+    notes.slice(1).forEach((entry, i) =>
+    {
+        const before = notes[i];
+        if (before && isCrossRelation(before.note, entry.note, tonic, mode)) {found.push(`bar ${String(entry.bar)}: a cross relation from the note before`);}
+    });
     return found;
 }
 
@@ -146,7 +152,7 @@ export function inspectMelodies(seeds: number): MelodyReport
             for (let seed = 1; seed <= seeds; seed++)
             {
                 const density = densities[seed % densities.length] ?? "medium";
-                const request = { bars, tonic: seed % 12, mode: progression.mode, meter: style.meter, range: style.lead.range, density, cells: style.cells, seed };
+                const request = { bars, tonic: seed % 12, mode: progression.mode, meter: style.meter, range: style.lead.range, density, cells: style.cells, seed, avoidCrossRelations: true };
                 const where = `${style.id} over ${progression.id}, ${density} seed ${String(seed)}`;
                 let composed: ComposedMelody;
                 try
@@ -267,7 +273,7 @@ export function inspectMotifs(seeds: number): MotifReport
                 for (let seed = 1; seed <= seeds; seed++)
                 {
                     const density = densities[seed % densities.length] ?? "medium";
-                    const request = { bars: chords, tonic: seed % 12, mode: progression.mode, meter: style.meter, range: style.lead.range, density, cells: style.cells, seed, motif: bars };
+                    const request = { bars: chords, tonic: seed % 12, mode: progression.mode, meter: style.meter, range: style.lead.range, density, cells: style.cells, seed, motif: bars, avoidCrossRelations: true };
                     const where = `motif ${motif.id}, ${style.id} over ${progression.id}, ${density} seed ${String(seed)}`;
                     let melody: MelodyNote[][];
                     try
@@ -367,13 +373,21 @@ function accompanimentProblems(): string[]
     return found;
 }
 
-// Generator 1's lead, hashed, for links the first listen rated: an old version keeps compiling as it did.
+// Older generators' leads, hashed, for links the listens rated: an old version keeps compiling as it did.
+// Generator 1, for links the first listen rated.
 const frozenLeads: readonly (readonly [string, string])[] = [
     ["1.schiptune.pfalling-leaves.kcm.t134.r1qw5l0t.ds", "1e4235cc"],
     ["1.sambient.psea-breeze.kfsx.t77.rwsb5rc.ds", "5d6334f8"],
     ["1.smusic-box-waltz.pmothlight.kcsm.t85.rvo10eq.dm", "389a6c8f"],
     ["1.smedieval-folk.preel.kfsd.t77.r8vxb04.ds", "7f4bf8fa"],
     ["1.schiptune.pcanon.kdM.t138.rume9eq.db", "707c37cf"],
+    // Generator 2, for links the second listen kept (and the one with the cross relation that led to generator 3).
+    ["1.sambient.pevening-walk.kdsM.t70.r1iwjdow.dm.g2", "49f5d766"],
+    ["1.sambient.popen-road.kfx.t82.rtkpwnv.dm.g2", "26057cc2"],
+    ["1.smusic-box-waltz.pfalling-leaves.kfsm.t76.rh7csf4.db.g2", "72f113ba"],
+    ["1.scosy-guitar.pover-the-log-bridge.kgd.t96.r1b9mzxl.db.g2", "42716e5b"],
+    ["1.schiptune.pwalled-town.kcsM.t143.r1dwumx0.dm.g2", "18c85bf3"],
+    ["1.schiptune.plighthouse.kdm.t130.rbrxmuf.ds.g2.mcomes-in-late", "aef56641"],
 ];
 
 // FNV-1a, as 8 hex digits.
@@ -384,14 +398,14 @@ function hash(text: string): string
     return value.toString(16).padStart(8, "0");
 }
 
-// The rated generator-1 links whose lead no longer comes out as it was heard.
+// The rated links of older generators whose lead no longer comes out as it was heard.
 function frozenProblems(): string[]
 {
     return frozenLeads.flatMap(([link, expected]) =>
     {
         const lead = compile(decodeRecipe(link), blocks).tracks[0];
         const found = lead && "line" in lead ? hash(lead.line) : "none";
-        return found === expected ? [] : [`${link}: generator 1 no longer plays the melody the first listen rated (lead ${found}, was ${expected})`];
+        return found === expected ? [] : [`${link}: its generator no longer plays the melody that was rated (lead ${found}, was ${expected})`];
     });
 }
 
@@ -623,8 +637,8 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         `${String(all.length)} pairings with a stand-in melody (${String(accompanied)} with every accompaniment variant in A and in B) and ${String(seeded.recipes)} with a generated one compile, in range`,
         `On each of ${String(machines.length - 1)} machines (${machines.filter(machine => machine.id !== "original").map(machine => machine.name).join(", ")}), every library tune, reference recipe and accompanied pairing compiles in range`,
         `${String(rolls)} workshop rolls keep their locks and compile, in range`,
-        `${String(frozenLeads.length)} rated generator-1 links play as they did; every style has at least 8 rhythm cells per density`,
-        `${String(melodies.melodies)} melodies by generator ${String(currentGenerator)}: every strong beat a chord tone, no clash with a chord, every leap turned back by step; widest move ${String(melodies.widestMove)} semitones, widest span ${String(melodies.widestSpan)}, fewest steps ${(melodies.fewestSteps * 100).toFixed(0)} % of moves`,
+        `${String(frozenLeads.length)} rated links by generators 1 and 2 play as they did; every style has at least 8 rhythm cells per density`,
+        `${String(melodies.melodies)} melodies by generator ${String(currentGenerator)}: every strong beat a chord tone, no clash with a chord, no cross relation, every leap turned back by step; widest move ${String(melodies.widestMove)} semitones, widest span ${String(melodies.widestSpan)}, fewest steps ${(melodies.fewestSteps * 100).toFixed(0)} % of moves`,
         "Variety (reported, not required):",
         ...melodies.variety.map(line => `  ${line}`),
         `${String(blocks.motifs.length)} motifs, ${String(motifs.melodies)} melodies on them (${String(motifSeeds)} seeds per motif, style in its meter and progression) keep the generator's rules; notes of the motif's first bar kept as written (and whole first bars), least faithful first:`,
