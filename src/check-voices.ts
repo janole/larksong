@@ -1,0 +1,113 @@
+// The 1980s voice checks: every voice declares a range inside its kind's and has an audition on its
+// own role that keeps to that range, every drum machine's audition plays each piece on its role and
+// ends on the gated tom fill, and every voice and kit plays every library tune on its role, in range
+// (moved by whole octaves towards its own, as a machine would) and soundly set up.
+
+import { instrumentProblems, outOfRange } from "./check.ts";
+import type { Kit, KitPiece } from "./eighties.ts";
+import { cr78, eighties, linnDrum } from "./eighties.ts";
+import { library } from "./library/index.ts";
+import type { Machine, MachinePart } from "./machine.ts";
+import { playOn } from "./machine.ts";
+import { auditions, eightiesAuditions } from "./machines/auditions.ts";
+import { compileScore } from "./notation.ts";
+import { effectsOn } from "./production.ts";
+import type { Role, Score } from "./score.ts";
+import type { NoteRange } from "./voices.ts";
+import { ranges } from "./voices.ts";
+
+// A pitched voice: its declared range against its kind's, and its audition on its role, in that range.
+function voiceProblems(): string[]
+{
+    const problems: string[] = [];
+    for (const [key, entry] of Object.entries(eighties) as [keyof typeof eighties, (typeof eighties)[keyof typeof eighties]][])
+    {
+        const [low, high] = entry.range;
+        const kind = ranges[entry.instrument.kind];
+        if (!(low < high)) {problems.push(`${key}: range ${String(low)} to ${String(high)} is empty`);}
+        if (!kind || low < kind[0] || high > kind[1]) {problems.push(`${key}: range ${String(low)} to ${String(high)} leaves ${entry.instrument.kind}'s ${kind ? `${String(kind[0])} to ${String(kind[1])}` : "(unpitched)"}`);}
+        const score = auditions.find(candidate => candidate.id === eightiesAuditions[key]);
+        const track = score?.tracks[0];
+        if (!score || !track || score.tracks.length !== 1) {problems.push(`${key}: no audition ${eightiesAuditions[key]} with one track`); continue;}
+        if (track.role !== entry.role || track.instrument !== entry.instrument) {problems.push(`${key}: its audition plays ${track.role}, wants ${entry.role} with its own instrument`);}
+        const notes = compileScore(score).events.flatMap(event => event.notes);
+        const outside = notes.filter(note => note < low || note > high);
+        if (notes.length === 0) {problems.push(`${key}: its audition plays no note`);}
+        if (outside.length > 0) {problems.push(`${key}: its audition plays MIDI ${outside.join(", ")}, outside its ${String(low)} to ${String(high)}`);}
+    }
+    return problems;
+}
+
+// A drum machine's audition: a track per piece on the piece's role, each piece heard, toms in the last bar sent to the gated reverb.
+function kitProblems(id: string, kit: Kit): string[]
+{
+    const score = auditions.find(candidate => candidate.id === id);
+    if (!score) {return [`${id}: no audition`];}
+    const problems: string[] = [];
+    const events = compileScore(score).events;
+    for (const [piece, { role, instrument }] of Object.entries(kit) as [KitPiece, Kit[KitPiece]][])
+    {
+        const index = score.tracks.findIndex(track => track.name === piece);
+        const track = score.tracks[index];
+        if (!track || !("drum" in track)) {problems.push(`${id}: no drum track for ${piece}`); continue;}
+        if (track.role !== role || track.instrument !== instrument) {problems.push(`${id}: ${piece} plays ${track.role}, wants ${role} with its own instrument`);}
+        if (!events.some(event => event.track === index)) {problems.push(`${id}: ${piece} never sounds`);}
+    }
+    const lastBar = (score.bars - 1) * score.stepsPerBar;
+    const fill = events.filter(event => event.step >= lastBar && /Tom$/.test(score.tracks[event.track]?.name ?? ""));
+    if (fill.length < 6) {problems.push(`${id}: the last bar has ${String(fill.length)} tom hits, wants a fill of 6 or more`);}
+    if (fill.some(event => !score.tracks[event.track]?.gated)) {problems.push(`${id}: a tom in the fill doesn't send to the gated reverb`);}
+    if (!effectsOn(score).sends.includes("gated")) {problems.push(`${id}: the gated reverb isn't on`);}
+    return problems;
+}
+
+// The octave, -1 to 1, that puts the most of a tune's notes on `role` inside `range`, as a machine would move them.
+function bestOctave(tune: Score, role: Role, range: NoteRange): number
+{
+    const notes = compileScore(tune).events.filter(event => tune.tracks[event.track]?.role === role && !("drum" in (tune.tracks[event.track] ?? {}))).flatMap(event => event.notes);
+    const outside = (octave: number): number => notes.filter(note => note + 12 * octave < range[0] || note + 12 * octave > range[1]).length;
+    return [0, -1, 1].reduce((best, octave) => outside(octave) < outside(best) ? octave : best);
+}
+
+// Each pitched voice alone on its role, moved by octaves into its range, and each kit's first piece on every drum role, for a tune.
+function rolePlayers(tune: Score): Machine[]
+{
+    const voices = Object.entries(eighties).map(([key, entry]): Machine =>
+    {
+        const octave = bestOctave(tune, entry.role, entry.range);
+        return { id: `eighties-${key}`, name: key, blurb: "one 1980s voice on its role.", parts: { [entry.role]: { instrument: entry.instrument, ...octave ? { octave } : {} } } };
+    });
+    const kits = Object.entries({ linnDrum, cr78 }).map(([name, kit]): Machine =>
+    {
+        const parts: Partial<Record<Role, MachinePart>> = {};
+        for (const { role, instrument } of Object.values(kit)) {parts[role] ??= { instrument };}
+        return { id: `eighties-${name}`, name, blurb: "a 1980s drum machine on the drum roles.", parts };
+    });
+    return [...voices, ...kits];
+}
+
+// Every voice and kit on its roles plays every library tune in range with sound settings.
+function roleProblems(): { problems: string[]; scores: number }
+{
+    const problems: string[] = [];
+    let scores = 0;
+    for (const tune of library)
+    {
+        for (const machine of rolePlayers(tune))
+        {
+            const score = playOn(tune, machine, 1);
+            scores++;
+            problems.push(...[...outOfRange(score), ...instrumentProblems(score)].map(problem => `${machine.name} on ${tune.id}: ${problem}`));
+        }
+    }
+    return { problems, scores };
+}
+
+/** The 1980s voice checks as messages, and a line to print. */
+export function voicesCheck(): { problems: string[]; line: string }
+{
+    const roles = roleProblems();
+    const problems = [...voiceProblems(), ...kitProblems(eightiesAuditions.linnDrum, linnDrum), ...kitProblems(eightiesAuditions.cr78, cr78), ...roles.problems];
+    const line = `1980s voices: ${String(Object.keys(eighties).length)} pitched voices declare a range inside their kind's and have an audition on their role within it; 2 drum machines play every piece on its role and end on a gated tom fill; ${String(roles.scores)} library tunes with each voice (moved by octaves into its range, as a machine would) or kit on its roles compile in range`;
+    return { problems: problems.map(problem => `voices: ${problem}`), line };
+}

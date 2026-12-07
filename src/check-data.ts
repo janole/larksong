@@ -13,6 +13,7 @@ import { differences, guideMelody, instrumentProblems, keyVariants, machineTunes
 import { chordProblems } from "./check-chords.ts";
 import { expressionCheck } from "./check-expression.ts";
 import { productionCheck } from "./check-production.ts";
+import { voicesCheck } from "./check-voices.ts";
 import type { Chord, Meter, Mode } from "./harmony.ts";
 import { degreeOffset, meters, modes } from "./harmony.ts";
 import { library } from "./library/index.ts";
@@ -752,12 +753,14 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     failures.push(...expression.problems);
     const production = productionCheck();
     failures.push(...production.problems);
+    const voices = voicesCheck();
+    failures.push(...voices.problems);
     const motifs = inspectMotifs(motifSeeds);
     failures.push(...motifs.problems.map(problem => `motif: ${problem}`));
     const byFidelity = [...motifs.fidelity].sort((a, b) => a.notes - b.notes);
     const lines = [
         ...trims.unlevelled.length > 0 ? [`Not levelled yet, playing at trim 1: ${trims.unlevelled.join(", ")} (run await larksong.level() in the page to level them)`] : [],
-        `${String(library.length)} library tunes, ${String(auditions.length)} machine-voice auditions and ${String(references.length * 3)} reference recipes compile, in range`,
+        `${String(library.length)} library tunes, ${String(auditions.length)} voice auditions and ${String(references.length * 3)} reference recipes compile, in range`,
         `${String(all.length)} pairings with a stand-in melody (${String(accompanied)} with every accompaniment variant in A and in B) and ${String(seeded.recipes)} with a generated one compile, in range`,
         `On each of ${String(machines.length - 1)} machines (${machines.filter(machine => machine.id !== "original").map(machine => machine.name).join(", ")}), every library tune, reference recipe and accompanied pairing compiles in range`,
         `Machine switch: links name each of ${String(machines.length)} machines and read back (old links open on the original), the dial steps through them, verdicts keep per tune and machine, and every library tune and reference recipe changes machine at the next bar with its timing kept`,
@@ -769,6 +772,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         chords.line,
         expression.line,
         production.line,
+        voices.line,
         `${String(blocks.motifs.length)} motifs, ${String(motifs.melodies)} melodies on them (${String(motifSeeds)} seeds per motif, style in its meter and progression) keep the generator's rules; notes of the motif's first bar kept as written (and whole first bars), least faithful first:`,
         `  ${byFidelity.map(entry => `${entry.id} ${(entry.notes * 100).toFixed(0)} % (whole ${(entry.whole * 100).toFixed(0)} %)`).join(", ")}`,
     ];
