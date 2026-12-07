@@ -10,17 +10,19 @@ import { type ChordVoice, voice } from "./voices.ts";
 
 const lookAhead = 1.5;
 const tickMs = 100;
+// A switch of machine starts at the first bar at least this far ahead, so its first notes are placed in time.
+const switchMargin = 0.1;
 // Room and echo sends ring on this long after a stop before the score's nodes are let go.
 const tailSeconds = 6;
 
 /** A score sounding on a context: call `schedule` with an audio time to place every note up to it. */
 export interface Playing {
     score: Score;
-    /** The audio time of the first step. */
+    /** The audio time of step 0, which may lie in the past for a score that takes over at a later step. */
     start: number;
     schedule(until: number): void;
-    /** Fades the notes out at once and lets the room and the echo ring out. */
-    stop(): void;
+    /** Fades the notes out and lets the room and the echo ring out: at once, or just before audio time `at`, so no note from `at` on sounds. */
+    stop(at?: number): void;
 }
 
 /** The master chain every score plays into: a volume gain before a limiter. Returns the volume gain. */
@@ -38,6 +40,24 @@ export function stepOffset(score: Score, k: number): number
 {
     const swing = score.swing ?? 0.5;
     return (Math.floor(k / 2) * 2 + (k % 2 ? 2 * swing : 0)) * score.stepSeconds;
+}
+
+/** The step at which the first bar starting at or after audio time `time` begins, for a score whose step 0 sounds at `start`. */
+export function barStepAfter(score: Score, start: number, time: number): number
+{
+    const bar = score.stepsPerBar;
+    let k = Math.max(0, Math.floor((time - start) / (bar * score.stepSeconds)) * bar);
+    while (start + stepOffset(score, k) < time) {k += bar;}
+    while (k >= bar && start + stepOffset(score, k - bar) >= time) {k -= bar;}
+    return k;
+}
+
+/** Where a score's event list resumes at step `from`: the index of the first event at or after it, and the loop it falls in. */
+export function eventCursor(steps: readonly number[], loopSteps: number, from: number): { index: number; loop: number }
+{
+    const loop = Math.floor(from / loopSteps);
+    const index = steps.findIndex(step => step >= from - loop * loopSteps);
+    return index === -1 ? { index: 0, loop: loop + 1 } : { index, loop };
 }
 
 // A dark, decaying stereo noise: the room's impulse response, made once per length and sample rate.
@@ -84,8 +104,8 @@ function chorus(context: BaseAudioContext, settings: Chorus, from: AudioNode, to
     return swing;
 }
 
-/** Starts a score on a context into `destination` with its first step at audio time `start`; nothing sounds until `schedule` is called. */
-export function startScore(context: BaseAudioContext, score: Score, destination: AudioNode, start: number): Playing
+/** Starts a score on a context into `destination` with step 0 at audio time `start`, playing from step `from` on; nothing sounds until `schedule` is called. */
+export function startScore(context: BaseAudioContext, score: Score, destination: AudioNode, start: number, from = 0): Playing
 {
     const { events, loopSteps } = compileScore(score);
     const gain = (value: number, to: AudioNode): GainNode =>
@@ -117,8 +137,9 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
     const voices: ChordVoice[] = score.tracks.map(track => voice(track.instrument));
     // A little velocity spread, the same on every run.
     const human = sequence(99);
-    let index = 0;
-    let loop = 0;
+    let { index, loop } = eventCursor(events.map(event => event.step), loopSteps, from);
+    let stopAt = Infinity;
+    let stopped = false;
     return {
         score,
         start,
@@ -130,7 +151,7 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
                 if (!event) {return;}
                 const k = loop * loopSteps + event.step;
                 const time = start + stepOffset(score, k);
-                if (time > until) {return;}
+                if (time > until || time >= stopAt) {return;}
                 const track = score.tracks[event.track];
                 const play = voices[event.track];
                 const input = inputs[event.track];
@@ -145,11 +166,27 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
                 }
             }
         },
-        stop()
+        stop(at)
         {
-            for (const input of inputs) {input.gain.setTargetAtTime(0, context.currentTime, 0.04);}
-            for (const swing of swings) {swing.stop(context.currentTime + tailSeconds);}
-            setTimeout(() => { bus.disconnect(); }, tailSeconds * 1000);
+            const now = context.currentTime;
+            const end = Math.max(now, Math.min(stopAt, at ?? now));
+            stopAt = end;
+            for (const input of inputs)
+            {
+                input.gain.cancelScheduledValues(now);
+                if (end <= now) {input.gain.setTargetAtTime(0, now, 0.04);}
+                else
+                {
+                    // Down to silence just before the bar where the next score takes over.
+                    const from = Math.max(now, end - 0.03);
+                    input.gain.setValueAtTime(1, from);
+                    input.gain.linearRampToValueAtTime(0, Math.max(from + 0.001, end - 0.005));
+                }
+            }
+            if (stopped) {return;}
+            stopped = true;
+            for (const swing of swings) {swing.stop(end + tailSeconds);}
+            setTimeout(() => { bus.disconnect(); }, (end - now + tailSeconds) * 1000);
         },
     };
 }
@@ -160,19 +197,30 @@ export class Player
     private context: AudioContext | null = null;
     private master: GainNode | null = null;
     private playing: Playing | null = null;
+    private playingSource: Score | null = null;
+    // Scores a switch has replaced, still placing their notes up to the bar where the next takes over.
+    private leaving: { playing: Playing; until: number }[] = [];
+    // The audio time of the bar where the latest switch takes over, while it lies ahead.
+    private switchAt = 0;
     private timer = 0;
     private volume = 1;
     private meters: AnalyserNode[] = [];
     private readonly samples = new Float32Array(1024);
 
-    /** The score now playing, if any. */
+    /** The score now playing, if any (after a switch, the one that takes over, from the moment it was asked for). */
     get score(): Score | null
     {
         return this.playing?.score ?? null;
     }
 
-    /** Starts a score, stopping whatever played before. */
-    play(score: Score): void
+    /** What the score now playing was made from (the tune before a machine played it), or the score itself. */
+    get source(): Score | null
+    {
+        return this.playing ? this.playingSource : null;
+    }
+
+    /** Starts a score, stopping whatever played before; `source` is what it was made from, the score itself by default. */
+    play(score: Score, source: Score = score): void
     {
         if (!this.context || !this.master)
         {
@@ -195,15 +243,64 @@ export class Player
         const playing = startScore(context, score, this.master, context.currentTime + 0.12);
         playing.schedule(context.currentTime + lookAhead);
         this.playing = playing;
-        this.timer = window.setInterval(() => { playing.schedule(context.currentTime + lookAhead); }, tickMs);
+        this.playingSource = source;
+        this.timer = window.setInterval(() => { this.tick(); }, tickMs);
+    }
+
+    /**
+     * Puts another score with the same timing (the same tune on another machine) in place of the one
+     * playing, from the next bar on, without a gap or an overlap: the old one falls silent just before
+     * that bar and the new one starts on it. A switch asked for before that bar replaces the one
+     * waiting, at the same bar. Does nothing when stopped.
+     */
+    switchTo(score: Score, source: Score = score): void
+    {
+        const current = this.playing;
+        const context = this.context;
+        if (!current || !context || !this.master) {return;}
+        const now = context.currentTime;
+        let at = this.switchAt;
+        if (at <= now + switchMargin / 2)
+        {
+            at = current.start + stepOffset(current.score, barStepAfter(current.score, current.start, now + switchMargin));
+            this.leaving.push({ playing: current, until: at });
+        }
+        // A score still waiting for its bar never sounds: it is muted before its first note.
+        current.stop(at);
+        const next = startScore(context, score, this.master, current.start, barStepAfter(current.score, current.start, at));
+        next.schedule(now + lookAhead);
+        this.playing = next;
+        this.playingSource = source;
+        this.switchAt = at;
+    }
+
+    /** True while a switch waits for the bar where it takes over. */
+    pending(): boolean
+    {
+        return this.playing !== null && this.context !== null && this.switchAt > this.context.currentTime;
+    }
+
+    // Places the notes of the score playing, and of the ones a switch is replacing, up to the look-ahead.
+    private tick(): void
+    {
+        const context = this.context;
+        if (!context) {return;}
+        const until = context.currentTime + lookAhead;
+        this.leaving = this.leaving.filter(entry => entry.until > context.currentTime);
+        for (const entry of this.leaving) {entry.playing.schedule(Math.min(until, entry.until));}
+        this.playing?.schedule(until);
     }
 
     /** Stops the score now playing; its room and echo ring out. */
     stop(): void
     {
         window.clearInterval(this.timer);
+        for (const entry of this.leaving) {entry.playing.stop();}
+        this.leaving = [];
+        this.switchAt = 0;
         this.playing?.stop();
         this.playing = null;
+        this.playingSource = null;
     }
 
     /** Sets the master volume, 1 being the level the trims were set for. */
