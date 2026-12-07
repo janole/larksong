@@ -8,6 +8,7 @@
 import { blocks } from "./blocks/index.ts";
 import { inspect, level, levelStyleTrims, levelTrim, renderCheck, targetRms } from "./check.ts";
 import { ConsoleScreen } from "./console-screen.ts";
+import { wireDeck } from "./deck.ts";
 import { library } from "./library/index.ts";
 import { auditions } from "./machines/auditions.ts";
 import { machines, onMachine } from "./machines/index.ts";
@@ -108,6 +109,7 @@ let view: "library" | "workshop" = "library";
 // The workshop's tune, compiled at its style's trim.
 let workshopScore: Score | null = null;
 const workshop = new WorkshopControls(blocks, setRecipe);
+wireDeck(element("#ws-deck", HTMLElement));
 const screen = new ConsoleScreen(element("#ws-roll", HTMLCanvasElement), element("#ws-counter", HTMLCanvasElement), element("#ws-frame", HTMLElement));
 
 /** The tune in hand: the one playing, else the one selected in the view on screen. */

@@ -158,33 +158,36 @@
                     </div>
                 </div>
 
-                <div class="cs-mid cs-slot">
-                    <div class="cs-bank cs-parts" id="ws-parts" role="group" aria-label="Roll or lock one part"></div>
-                    <div class="cs-bay cs-slot"><div class="cs-fields">
-                        <div class="cs-field cs-select"><label for="ws-melody" class="cs-lab">Melody</label><select id="ws-melody"></select></div>
-                        <div class="cs-field"><label for="ws-seed" class="cs-lab">Seed</label><input id="ws-seed" type="text" maxlength="7" spellcheck="false" autocomplete="off"></div>
-                        <button type="button" class="cs-key cs-dice" id="ws-seed-roll" aria-label="Roll a new seed" title="Roll a new seed, keeping the density and the motif"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="4"/><g class="h"><circle cx="7.6" cy="7.6" r="1.9"/><circle cx="16.4" cy="7.6" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.6" cy="16.4" r="1.9"/><circle cx="16.4" cy="16.4" r="1.9"/></g></svg></button>
-                    </div></div>
-                    <div class="cs-box">
-                        <label class="cs-silk" for="ws-progression">Chords</label>
-                        <div class="cs-step">
-                            <div class="cs-field cs-select"><select id="ws-progression"></select></div>
-                            <button type="button" class="cs-key" id="ws-progression-prev" aria-label="Previous progression"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4 6 12l11 8z"/></svg></button>
-                            <button type="button" class="cs-key" id="ws-progression-next" aria-label="Next progression"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l11 8-11 8z"/></svg></button>
+                <div class="cs-deck" id="ws-deck" data-panel="style">
+                    <div class="cs-bank cs-deck-keys" role="radiogroup" aria-label="Lower deck">
+                        <button type="button" class="cs-key cs-deck-key" role="radio" aria-checked="true" aria-controls="ws-panel-style" data-panel="style" title="Show the style keys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg><span>Style</span></button>
+                        <button type="button" class="cs-key cs-deck-key" role="radio" aria-checked="false" aria-controls="ws-panel-edit" data-panel="edit" tabindex="-1" title="Show the part keys, melody, chords and sliders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h2v18H5zM11 3h2v18h-2zM17 3h2v18h-2z"/><rect x="3" y="13" width="6" height="4" rx="1"/><rect x="9" y="6" width="6" height="4" rx="1"/><rect x="15" y="11" width="6" height="4" rx="1"/></svg><span>Edit</span></button>
+                    </div>
+                    <div class="cs-panel cs-panel-edit cs-slot" id="ws-panel-edit" role="group" aria-label="Edit">
+                        <div class="cs-bank cs-parts" id="ws-parts" role="group" aria-label="Roll or lock one part"></div>
+                        <div class="cs-bay cs-slot"><div class="cs-fields">
+                            <div class="cs-field cs-select"><label for="ws-melody" class="cs-lab">Melody</label><select id="ws-melody"></select></div>
+                            <div class="cs-field"><label for="ws-seed" class="cs-lab">Seed</label><input id="ws-seed" type="text" maxlength="7" spellcheck="false" autocomplete="off"></div>
+                            <button type="button" class="cs-key cs-dice" id="ws-seed-roll" aria-label="Roll a new seed" title="Roll a new seed, keeping the density and the motif"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="4"/><g class="h"><circle cx="7.6" cy="7.6" r="1.9"/><circle cx="16.4" cy="7.6" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.6" cy="16.4" r="1.9"/><circle cx="16.4" cy="16.4" r="1.9"/></g></svg></button>
+                        </div></div>
+                        <div class="cs-box cs-slot">
+                            <label class="cs-silk" for="ws-progression">Chords</label>
+                            <div class="cs-step">
+                                <div class="cs-field cs-select"><select id="ws-progression"></select></div>
+                                <button type="button" class="cs-key" id="ws-progression-prev" aria-label="Previous progression"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4 6 12l11 8z"/></svg></button>
+                                <button type="button" class="cs-key" id="ws-progression-next" aria-label="Next progression"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l11 8-11 8z"/></svg></button>
+                            </div>
+                        </div>
+                        <div class="cs-sliders cs-slot">
+                            <div class="cs-srow"><label class="cs-silk" for="ws-tempo">Tempo</label><input id="ws-tempo" class="cs-range" type="range" step="1"><output for="ws-tempo" id="ws-tempo-out"></output></div>
+                            <div class="cs-srow"><label class="cs-silk" for="ws-tonic">Key</label><input id="ws-tonic" class="cs-range" type="range" min="0" max="11" step="1"><output for="ws-tonic" id="ws-tonic-out"></output></div>
+                            <div class="cs-srow"><label class="cs-silk" for="ws-density">Density</label><input id="ws-density" class="cs-range" type="range" min="0" max="2" step="1"><output for="ws-density" id="ws-density-out"></output></div>
+                            <div class="cs-srow"><label class="cs-silk" for="ws-motif">Motif</label><input id="ws-motif" class="cs-range" type="range" min="0" step="1"><output for="ws-motif" id="ws-motif-out"></output></div>
                         </div>
                     </div>
-                </div>
-
-                <div class="cs-low">
-                    <div class="cs-slot">
+                    <div class="cs-panel cs-panel-style cs-slot" id="ws-panel-style">
                         <span class="cs-silk" id="ws-styles-label">Style</span>
                         <div class="cs-bank cs-styles" id="ws-styles" role="radiogroup" aria-labelledby="ws-styles-label"></div>
-                    </div>
-                    <div class="cs-sliders cs-slot">
-                        <div class="cs-srow"><label class="cs-silk" for="ws-tempo">Tempo</label><input id="ws-tempo" class="cs-range" type="range" step="1"><output for="ws-tempo" id="ws-tempo-out"></output></div>
-                        <div class="cs-srow"><label class="cs-silk" for="ws-tonic">Key</label><input id="ws-tonic" class="cs-range" type="range" min="0" max="11" step="1"><output for="ws-tonic" id="ws-tonic-out"></output></div>
-                        <div class="cs-srow"><label class="cs-silk" for="ws-density">Density</label><input id="ws-density" class="cs-range" type="range" min="0" max="2" step="1"><output for="ws-density" id="ws-density-out"></output></div>
-                        <div class="cs-srow"><label class="cs-silk" for="ws-motif">Motif</label><input id="ws-motif" class="cs-range" type="range" min="0" step="1"><output for="ws-motif" id="ws-motif-out"></output></div>
                     </div>
                 </div>
             </div></div></div>

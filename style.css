@@ -241,6 +241,7 @@ body.console main { max-width: 1400px; padding: 30px 32px 36px; }
 }
 .cs-left, .cs-right { display: flex; flex-direction: column; gap: var(--cs-space-10); min-width: 0; }
 .cs-grow { flex: 1; }
+.cs-recipe { min-height: 0; overflow-y: auto; }
 .cs-meter { display: grid; grid-template-columns: var(--cs-space-8) 1fr; gap: var(--cs-space-5); align-items: center; margin-bottom: var(--cs-space-4); }
 .cs-segs { display: grid; grid-template-columns: repeat(16, 1fr); gap: var(--cs-space-1); }
 .cs-segs i { height: 0.9375rem; background: var(--cs-screen-off); border-radius: var(--cs-radius-1); }
@@ -309,9 +310,24 @@ body.console main { max-width: 1400px; padding: 30px 32px 36px; }
 .cs-marks .cs-key { height: var(--cs-cap-xl); flex-direction: row; gap: var(--cs-space-3); font-size: var(--cs-text-base); }
 .cs-small { height: var(--cs-cap-sm); font-size: var(--cs-text-sm); }
 
-.cs-mid, .cs-low { display: grid; gap: var(--cs-space-12); align-items: center; padding: var(--cs-space-11) var(--cs-inset); border-top: 2px solid color-mix(in srgb, var(--cs-edge) 50%, transparent); box-shadow: inset 0 2px 0 color-mix(in srgb, var(--cs-highlight) 70%, transparent); }
-.cs-mid { grid-template-columns: auto minmax(0, 1fr) auto; margin-top: var(--cs-space-9); }
-.cs-low { grid-template-columns: minmax(0, 1fr) minmax(20rem, 0.6fr); padding-bottom: var(--cs-space-15); align-items: start; }
+/* The lower deck: an Edit panel (part keys, melody, chords and sliders) over a Style panel. Both show unless
+   the window is short (see "The arrangement follows the window"), when its Style and Edit keys switch it. */
+.cs-deck { display: grid; margin-top: var(--cs-space-9); }
+.cs-deck-keys { display: none; }
+.cs-deck-key { width: var(--cs-cap-wide); height: var(--cs-cap-xl); }
+.cs-panel { padding: var(--cs-space-11) var(--cs-inset); border-top: 2px solid color-mix(in srgb, var(--cs-edge) 50%, transparent); box-shadow: inset 0 2px 0 color-mix(in srgb, var(--cs-highlight) 70%, transparent); }
+.cs-panel-style { padding-bottom: var(--cs-space-15); }
+.cs-panel-edit {
+    display: grid;
+    grid-template-columns: auto minmax(0, 0.8fr) minmax(0, 1fr);
+    grid-template-areas: "parts box sliders" "bay box sliders";
+    gap: var(--cs-space-7) var(--cs-space-12);
+    align-items: center;
+}
+.cs-panel-edit > .cs-parts { grid-area: parts; }
+.cs-panel-edit > .cs-bay { grid-area: bay; }
+.cs-panel-edit > .cs-box { grid-area: box; }
+.cs-panel-edit > .cs-sliders { grid-area: sliders; }
 .cs-parts { grid-template-columns: repeat(5, var(--cs-cap-wide)); --cs-bank-gap: var(--cs-space-6) var(--cs-space-5); }
 .cs-part { height: var(--cs-cap-2xl); }
 .cs-part .n { position: absolute; left: calc(var(--cs-space-2) + var(--cs-space-1)); top: var(--cs-space-2); font-size: var(--cs-text-2xs); opacity: 0.55; }
@@ -379,7 +395,7 @@ body.console main { max-width: 1400px; padding: 30px 32px 36px; }
 .cs-step svg { width: var(--cs-icon-sm); height: var(--cs-icon-sm); }
 
 .cs-styles { grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); --cs-bank-gap: var(--cs-space-7) var(--cs-space-5); }
-.cs-low > div > .cs-silk { display: block; margin-bottom: var(--cs-space-6); }
+.cs-panel-style > .cs-silk { display: block; margin-bottom: var(--cs-space-6); }
 .cs-style { height: var(--cs-cap-4xl); gap: var(--cs-space-2); font-size: var(--cs-text-xs); text-align: center; padding: 0 var(--cs-space-2); }
 .cs-style svg { width: var(--cs-icon-xl); height: var(--cs-icon-xl); }
 .cs-sliders { display: grid; gap: var(--cs-space-2); padding-left: var(--cs-space-14); border-left: 2px solid color-mix(in srgb, var(--cs-edge-strong) 55%, transparent); box-shadow: inset 1px 0 0 color-mix(in srgb, var(--cs-highlight) 50%, transparent); align-self: stretch; align-content: center; }
@@ -390,21 +406,48 @@ body.console .verdicts-dialog { color-scheme: dark; }
 .cs-keys kbd { background: color-mix(in srgb, var(--cs-thumb-mark) 50%, transparent); border-color: color-mix(in srgb, var(--cs-edge-strong) 35%, transparent); color: var(--cs-ink); }
 
 /* The arrangement follows the window. */
-@media (max-width: 1439px) {
-    .cs-mid { grid-template-columns: auto minmax(0, 1fr); }
-    .cs-box { grid-column: 1 / -1; justify-self: start; }
-}
 @media (max-width: 1279px) {
     .cs-main { grid-template-columns: 12.5rem minmax(0, 1fr) 15rem; }
-    .cs-low { grid-template-columns: 1fr; }
-    .cs-sliders { border-left: 0; box-shadow: none; padding-left: 0; }
 }
 @media (max-width: 1000px) {
     body.console main { padding: 16px 12px 24px; }
-    .cs-main, .cs-mid { grid-template-columns: 1fr; }
+    .cs-main { grid-template-columns: 1fr; }
     .cs-hero { order: -1; }
     .cs-vents { display: none; }
     .cs-parts { grid-template-columns: repeat(5, minmax(var(--cs-hit), 1fr)); }
+    .cs-panel-edit { grid-template-columns: minmax(0, 1fr); grid-template-areas: "parts" "bay" "box" "sliders"; }
+    .cs-sliders { border-left: 0; box-shadow: none; padding-left: 0; }
+}
+/* On laptop and desktop windows the Workshop fits the window without page scrolling: the console fills
+   the height, the screen's roll takes what is left over, and the deck scrolls only once the roll is at
+   its least. Below 44rem of height the page scrolls instead. */
+@media (width > 1000px) {
+    body.console main:has(> #workshop:not([hidden])) { display: flex; flex-direction: column; height: 100dvh; min-height: 44rem; padding-block: 12px; }
+    #workshop:not([hidden]), #workshop .cs-shadow, #workshop .cs, #workshop .cs-face { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+    #workshop .cs-top { flex: none; padding-block: var(--cs-space-9) var(--cs-space-6); }
+    #workshop .cs-main { flex: 1 1 0; padding-block: var(--cs-space-9) var(--cs-space-11); }
+    #workshop .cs-frame { flex-basis: 8.5rem; min-height: 8.5rem; }
+    /* The recipe's glass gives up its height before the screen does; the link scrolls inside it. */
+    #workshop .cs-left .cs-grow { contain: size paint; min-height: 7rem; }
+    #workshop .cs-deck { flex: 0 1 auto; min-height: 9rem; overflow-y: auto; }
+    #workshop .cs-keys { flex: none; margin-top: 10px; }
+}
+/* At laptop height the deck shows one panel at a time, chosen with its Style and Edit keys; both panels
+   share one cell so the deck keeps its height when they switch, and the shown one scrolls if it must. */
+@media (width > 1000px) and ((width < 1280px) or (height < 60rem)) {
+    #workshop .cs-deck {
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        column-gap: var(--cs-space-12);
+        padding: var(--cs-space-9) var(--cs-inset) var(--cs-space-13);
+        overflow: visible;
+        border-top: 2px solid color-mix(in srgb, var(--cs-edge) 50%, transparent);
+        box-shadow: inset 0 2px 0 color-mix(in srgb, var(--cs-highlight) 70%, transparent);
+    }
+    #workshop .cs-deck-keys { display: grid; grid-template-columns: var(--cs-cap-wide); align-content: start; }
+    #workshop .cs-panel { grid-area: 1 / 2; min-height: 0; margin: calc(-1 * var(--cs-space-4)); padding: var(--cs-space-4); border-top: 0; box-shadow: none; overflow-y: auto; scroll-padding-block: var(--cs-space-7); }
+    #workshop .cs-panel-style > .cs-silk { display: none; }
+    #workshop .cs-deck[data-panel="style"] .cs-panel-edit, #workshop .cs-deck[data-panel="edit"] .cs-panel-style { visibility: hidden; }
 }
 
 /* The parts size themselves from the slot they are placed in. */
