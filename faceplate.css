@@ -148,6 +148,16 @@
     --cs-screen-unlit: #5a3410;
     --cs-screen-hot: #ff6a2a;
     --cs-screen-glow: #ff961e;
+    /* The roll on the screen: a colour per pitched part (the melody first), the drums, the bar lines
+       and the bar now sounding. Plain hex, as the canvas reads them. */
+    --cs-screen-part-1: #ffb12b;
+    --cs-screen-part-2: #8fb573;
+    --cs-screen-part-3: #d98aa0;
+    --cs-screen-part-4: #7fb0d6;
+    --cs-screen-part-5: #c7a4e0;
+    --cs-screen-drum: #8a7a92;
+    --cs-screen-grid: #ffb12b26;
+    --cs-screen-bar: #ffb12b1f;
 
     /* The accent: lit keys, LEDs, fields and readouts. */
     --cs-accent: #ffb12b;
@@ -257,6 +267,14 @@
     --cs-screen-unlit: #10394a;
     --cs-screen-hot: #ff5a5f;
     --cs-screen-glow: #3fc8ff;
+    --cs-screen-part-1: #8fe6ff;
+    --cs-screen-part-2: #7fe0a8;
+    --cs-screen-part-3: #ff9ec4;
+    --cs-screen-part-4: #c9b2ff;
+    --cs-screen-part-5: #ffd27a;
+    --cs-screen-drum: #5f8494;
+    --cs-screen-grid: #8fe6ff26;
+    --cs-screen-bar: #8fe6ff1f;
 
     --cs-accent: #8fe6ff;
     --cs-accent-glow: #3fc8ff;

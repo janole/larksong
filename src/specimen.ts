@@ -1,9 +1,12 @@
 // The LS-80 specimen (`#specimen`): every key family in every state it takes, the lamps, faders,
 // fields and glass, the self-sizing parts placed in slots of a few widths, and a panel with its own
-// accent, under switches for the skin and the text size. It shows the system and is wired to nothing;
+// accent, the screen's roll for one tune with its playhead part-way, under switches for the skin and
+// the text size. It shows the system and is wired to nothing;
 // it is the page for checking it by eye.
 
 import { blocks } from "./blocks/index.ts";
+import { ConsoleScreen } from "./console-screen.ts";
+import { library } from "./library/index.ts";
 import { styleIcon } from "./style-icons.ts";
 import { parts } from "./workshop.ts";
 import { lockIcon, partIcons, partNames } from "./workshop-view.ts";
@@ -304,8 +307,26 @@ function accents(): HTMLElement
     return panel;
 }
 
-// The skin keys: they put the specimen's chassis into a skin; the Workshop keeps the LS-80 skin.
-function skinSwitch(chassis: HTMLElement): HTMLElement
+// The screen as on the console: one library tune's roll with the playhead part-way through a bar.
+function screenRoll(): { panel: HTMLElement; screen: ConsoleScreen }
+{
+    const panel = section("Screen roll");
+    const glass = html("div", "cs-bezel sp-glass sp-screen", `<div class="cs-glass">
+        <div class="cs-bar"><span class="cs-lamp-play" data-state="play"></span><canvas class="cs-counter" aria-hidden="true"></canvas></div>
+        <div class="cs-frame"><canvas role="img"></canvas></div>
+    </div>`);
+    const [counter, roll] = glass.querySelectorAll("canvas");
+    const frame = glass.querySelector(".cs-frame");
+    panel.append(glass);
+    if (!counter || !roll || !(frame instanceof HTMLElement)) {throw new Error("Specimen screen is incomplete");}
+    const screen = new ConsoleScreen(roll, counter, frame);
+    screen.show(library.find(score => score.id === "cloak-and-lantern") ?? library[0] ?? null);
+    screen.paint(0.4, true);
+    return { panel, screen };
+}
+
+// The skin keys: they put the specimen's chassis into a skin, then call `changed`; the Workshop keeps the LS-80 skin.
+function skinSwitch(chassis: HTMLElement, changed: () => void): HTMLElement
 {
     const bank = html("div", "cs-bank sp-skins");
     bank.setAttribute("role", "radiogroup");
@@ -319,6 +340,7 @@ function skinSwitch(chassis: HTMLElement): HTMLElement
         {
             for (const other of skins) {if (other.className) {chassis.classList.toggle(other.className, other === skin);}}
             for (const other of keys) {other.setAttribute("aria-checked", String(other === button));}
+            changed();
         });
         return button;
     });
@@ -338,7 +360,8 @@ function build(root: HTMLElement): void
         <div class="cs-sub"><span>Specimen</span></div>
     </header>`);
     const chassis = html("div", "cs");
-    face.append(skinSwitch(chassis), textSize(), keyStates(), fittings(), slots(), accents());
+    const screen = screenRoll();
+    face.append(skinSwitch(chassis, () => { screen.screen.repaint(); }), textSize(), keyStates(), fittings(), screen.panel, slots(), accents());
     chassis.append(face);
     root.append(chassis);
 }
