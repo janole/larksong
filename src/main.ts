@@ -19,6 +19,7 @@ import { compile, decodeRecipe, encodeRecipe } from "./recipe.ts";
 import { measure } from "./render.ts";
 import { drawRoll } from "./roll.ts";
 import type { Score } from "./score.ts";
+import { hideSpecimen, showSpecimen } from "./specimen.ts";
 import type { Part } from "./workshop.ts";
 import { libraryEntry, parts, rollRecipe } from "./workshop.ts";
 import { WorkshopControls } from "./workshop-view.ts";
@@ -58,6 +59,7 @@ const ui = {
     importVerdicts: element("#import-verdicts", HTMLButtonElement),
     library: element("#library", HTMLElement),
     workshop: element("#workshop", HTMLElement),
+    specimen: element("#specimen", HTMLElement),
     rollAll: element("#roll-all", HTMLButtonElement),
     wsPlay: element("#ws-play", HTMLButtonElement),
     wsName: element("#ws-name", HTMLElement),
@@ -482,11 +484,7 @@ function recipeFromLink(link: string): void
 function setView(next: "library" | "workshop"): void
 {
     view = next;
-    document.body.classList.toggle("console", next === "workshop");
-    ui.library.hidden = next !== "library";
-    ui.workshop.hidden = next !== "workshop";
-    for (const button of viewButtons) {button.setAttribute("aria-pressed", String(button.dataset.view === next));}
-    if (next === "workshop" && !workshop.recipe) {workshop.rollTune();}
+    showView();
     const shown = next === "workshop" ? workshopScore : selected;
     const hash = shown ? `#${next === "workshop" ? "recipe" : "tune"}=${shown.id}` : "";
     if (location.hash !== hash) {history.replaceState(null, "", hash || `${location.pathname}${location.search}`);}
@@ -588,9 +586,39 @@ function storedVolume(): number
     }
 }
 
+// Shows the current view in place of the other and of the specimen.
+function showView(): void
+{
+    hideSpecimen(ui.specimen);
+    document.body.classList.toggle("console", view === "workshop");
+    ui.library.hidden = view !== "library";
+    ui.workshop.hidden = view !== "workshop";
+    for (const button of viewButtons) {button.setAttribute("aria-pressed", String(button.dataset.view === view));}
+    if (view === "workshop" && !workshop.recipe) {workshop.rollTune();}
+}
+
+// Shows the LS-80 specimen in place of both views; the page's keys rest while it shows.
+function openSpecimen(): void
+{
+    document.body.classList.add("console");
+    ui.library.hidden = true;
+    ui.workshop.hidden = true;
+    showSpecimen(ui.specimen);
+}
+
 // Opens the tune a link names; browsers only start sound after a click or key, so it waits there.
 function fromHash(): void
 {
+    if (location.hash === "#specimen")
+    {
+        openSpecimen();
+        return;
+    }
+    if (!ui.specimen.hidden)
+    {
+        showView();
+        update();
+    }
     const params = new URLSearchParams(location.hash.slice(1));
     const link = params.get("recipe");
     if (link !== null)
@@ -740,7 +768,7 @@ function ownKey(event: KeyboardEvent): boolean
 
 document.addEventListener("keydown", event =>
 {
-    if (event.metaKey || event.ctrlKey || event.altKey) {return;}
+    if (event.metaKey || event.ctrlKey || event.altKey || !ui.specimen.hidden) {return;}
     if (event.target === ui.search)
     {
         searchKey(event);
