@@ -8,11 +8,14 @@
 // third note of that chord, counting up), "_" for a rest, or terms in brackets sounding together,
 // as "[R 5]". A melody's term is a scale degree from 1 to 7, with "#" or "b" in front for a note
 // outside the mode. Each "'" after a term lifts it an octave and each "," lowers it.
+//
+// A seeded melody by generator 2 may name a hand-written motif, which the generator takes as its
+// first phrase's statement and develops; the recipe and its link say which, or that there was none.
 
 import type { Chord, Key, Meter, Mode } from "./harmony.ts";
 import { degreeOffset, keyName, meters, noteName, parseChord, pitchClass } from "./harmony.ts";
 import type { Density, MelodyNote, RhythmCells } from "./melody.ts";
-import { densities, generateMelody } from "./melody.ts";
+import { densities, generateMelody, parseMotif } from "./melody.ts";
 import { generateMelodyV1 } from "./melody-1.ts";
 import { sequence } from "./random.ts";
 import type { LineTrack, Score, Track } from "./score.ts";
@@ -26,8 +29,8 @@ export const generators: readonly Generator[] = [1, 2];
 /** The generator new rolls use. */
 export const currentGenerator: Generator = 2;
 
-/** A melody: a written melody's id, or the seed (0 to 2³² − 1), density and generator version that make one. */
-export type Melody = { written: string } | { seed: number; density: Density; generator: Generator };
+/** A melody: a written melody's id, or the seed (0 to 2³² − 1), density and generator version that make one, with the motif it develops, if any (generator 2 on). */
+export type Melody = { written: string } | { seed: number; density: Density; generator: Generator; motif?: string };
 
 /** A tune named by its parts. The tempo is whole beats per minute. */
 export interface Recipe {
@@ -125,11 +128,25 @@ export interface WrittenMelody {
     line: string;
 }
 
+/** A hand-written motif for the generator to develop: one or two bars in scale degrees, as over the tonic chord, in one meter. */
+export interface Motif {
+    id: string;
+    name: string;
+    meter: Meter;
+    /** A word for the feeling, e.g. "playful". */
+    mood: string;
+    /** What makes it itself, e.g. "a leap up an octave, stepping down". */
+    character: string;
+    /** The bars in degree terms ("5:4" a fifth degree four steps long, "_:2" a rest), split by "|". */
+    line: string;
+}
+
 /** The blocks a recipe is compiled from, and each style's trim. */
 export interface Blocks {
     styles: readonly Style[];
     progressions: readonly Progression[];
     melodies: readonly WrittenMelody[];
+    motifs: readonly Motif[];
     trims: Readonly<Partial<Record<string, number>>>;
 }
 
@@ -397,6 +414,18 @@ function rolledTrack(lead: LeadPart, bars: readonly (readonly MelodyNote[])[]): 
     return { ...mix, line: line.join(" | ") };
 }
 
+// A seeded melody as the lead plays it, and the words for it in the blurb.
+function seededLead(melody: { seed: number; density: Density; generator: Generator; motif?: string }, style: Style, progression: Progression, bars: Chord[][], tonic: number, blocks: Blocks): { lead: LineTrack; about: string }
+{
+    const { seed, density, generator } = melody;
+    const motif = melody.motif === undefined ? undefined : find(blocks.motifs, melody.motif, "motif");
+    if (motif && generator === 1) {throw new Error(`generator 1 takes no motif, not ${motif.id}`);}
+    if (motif && motif.meter !== style.meter) {throw new Error(`motif ${motif.id} is in ${motif.meter}, style ${style.id} in ${style.meter}`);}
+    const request = { bars, tonic, mode: progression.mode, meter: style.meter, range: style.lead.range, density, cells: style.cells, seed, ...motif ? { motif: parseMotif(motif.line, motif.meter) } : {} };
+    const lead = rolledTrack(style.lead, generator === 1 ? generateMelodyV1(request) : generateMelody(request));
+    return { lead, about: `a ${density} melody rolled from seed ${seed.toString(36)} by generator ${String(generator)}${motif ? ` on the motif ${motif.name} (${motif.character})` : ""}` };
+}
+
 /** Compiles a recipe from the blocks to a score, with the accompaniment its melody picks unless one is given; throws on anything that doesn't fit together. */
 export function compile(recipe: Recipe, blocks: Blocks, accompaniment?: Accompaniment): Score
 {
@@ -421,11 +450,8 @@ export function compile(recipe: Recipe, blocks: Blocks, accompaniment?: Accompan
     }
     else
     {
-        const { seed, density, generator } = recipe.melody;
-        const request = { bars, tonic, mode: progression.mode, meter: style.meter, range: style.lead.range, density, cells: style.cells, seed };
-        lead = rolledTrack(style.lead, generator === 1 ? generateMelodyV1(request) : generateMelody(request));
-        name = `Seed ${seed.toString(36)}`;
-        about = `a ${density} melody rolled from seed ${seed.toString(36)} by generator ${String(generator)}`;
+        ({ lead, about } = seededLead(recipe.melody, style, progression, bars, tonic, blocks));
+        name = `Seed ${recipe.melody.seed.toString(36)}`;
     }
     checkGroups(style);
     const choice = accompaniment ?? accompanimentFor(style, recipe.melody);
@@ -471,19 +497,21 @@ const modeLetters: Readonly<Record<Mode, string>> = { major: "M", minor: "m", do
 const idPattern = /^[a-z0-9-]+$/;
 const maxSeed = 0xFF_FF_FF_FF;
 
-// A seeded melody's fields: "r" and the seed, "d" and the density's first letter, and "g" and
-// the generator unless it is the first, so links from before generator versions stay as they were.
-function seedFields(melody: { seed: number; density: Density; generator: Generator }): string[]
+// A seeded melody's fields: "r" and the seed, "d" and the density's first letter, "g" and the
+// generator unless it is the first, so links from before generator versions stay as they were, and
+// "m" and the motif, if there is one.
+function seedFields(melody: { seed: number; density: Density; generator: Generator; motif?: string }): string[]
 {
     if (!densities.includes(melody.density)) {throw new Error(`density "${melody.density}" is not one of ${densities.join(", ")}`);}
     if (!generators.includes(melody.generator)) {throw new Error(`generator ${String(melody.generator)} is not one of ${generators.join(", ")}`);}
-    return [`r${melody.seed.toString(36)}`, `d${melody.density.charAt(0)}`, ...melody.generator === 1 ? [] : [`g${String(melody.generator)}`]];
+    if (melody.motif !== undefined && melody.generator === 1) {throw new Error("generator 1 takes no motif");}
+    return [`r${melody.seed.toString(36)}`, `d${melody.density.charAt(0)}`, ...melody.generator === 1 ? [] : [`g${String(melody.generator)}`], ...melody.motif === undefined ? [] : [`m${melody.motif}`]];
 }
 
-/** A recipe as a short URL-safe string, e.g. "1.smusic-box-waltz.pmothlight.kem.t84.wmothlight", or with a seed, density and generator, "….r2s8f.dm.g2" (generator 1, the first, goes without "g"). */
+/** A recipe as a short URL-safe string, e.g. "1.smusic-box-waltz.pmothlight.kem.t84.wmothlight", or with a seed, density and generator, "….r2s8f.dm.g2" (generator 1, the first, goes without "g"), and a motif, "….g2.mfanfare". */
 export function encodeRecipe(recipe: Recipe): string
 {
-    for (const id of [recipe.style, recipe.progression, ...("written" in recipe.melody ? [recipe.melody.written] : [])])
+    for (const id of [recipe.style, recipe.progression, ...("written" in recipe.melody ? [recipe.melody.written] : []), ...("motif" in recipe.melody && recipe.melody.motif !== undefined ? [recipe.melody.motif] : [])])
     {
         if (!idPattern.test(id)) {throw new Error(`id "${id}" is not lowercase letters, digits and "-"`);}
     }
@@ -511,21 +539,25 @@ function decodeGenerator(version: string | undefined): Generator
     return generator;
 }
 
-// A seeded melody from its link fields: the seed in base 36, the density's first letter, the generator.
-function decodeSeeded(seed: string, letter: string, version: string | undefined): Melody
+// A seeded melody from its link fields: the seed in base 36, the density's first letter, the generator, the motif.
+function decodeSeeded(seed: string, letter: string, version: string | undefined, motif: string | undefined): Melody
 {
     const value = Number.parseInt(seed, 36);
     if (!/^[0-9a-z]{1,7}$/.test(seed) || value > maxSeed) {throw new Error(`bad seed "${seed}"`);}
     const density = densities.find(name => name.charAt(0) === letter);
     if (density === undefined) {throw new Error(`bad density "${letter}"`);}
-    return { seed: value, density, generator: decodeGenerator(version) };
+    const generator = decodeGenerator(version);
+    if (motif === undefined) {return { seed: value, density, generator };}
+    if (!idPattern.test(motif)) {throw new Error(`bad motif id "${motif}"`);}
+    if (generator === 1) {throw new Error("a recipe link by generator 1 has no motif");}
+    return { seed: value, density, generator, motif };
 }
 
-// The melody a link's "w" field names, or its "r", "d" and "g" fields (seed, density's first
-// letter and generator; a link from before generator versions has no "g" and means generator 1).
-function decodeMelody(written: string | undefined, seed: string | undefined, letter: string | undefined, version: string | undefined): Melody
+// The melody a link's "w" field names, or its "r", "d", "g" and "m" fields (seed, density's first
+// letter, generator and motif; a link from before generator versions has no "g" and means generator 1).
+function decodeMelody(written: string | undefined, seed: string | undefined, letter: string | undefined, version: string | undefined, motif: string | undefined): Melody
 {
-    if (seed === undefined && version !== undefined) {throw new Error("a recipe link has a generator only with a seed");}
+    if (seed === undefined && (version !== undefined || motif !== undefined)) {throw new Error("a recipe link has a generator or a motif only with a seed");}
     if ((written === undefined) === (seed === undefined)) {throw new Error("a recipe link needs a melody or a seed");}
     if (seed !== undefined && letter === undefined) {throw new Error("a seeded recipe link needs a density");}
     if (seed === undefined && letter !== undefined) {throw new Error("a recipe link has a density only with a seed");}
@@ -534,7 +566,7 @@ function decodeMelody(written: string | undefined, seed: string | undefined, let
         if (!idPattern.test(written)) {throw new Error(`bad melody id "${written}"`);}
         return { written };
     }
-    return decodeSeeded(seed ?? "", letter ?? "", version);
+    return decodeSeeded(seed ?? "", letter ?? "", version, motif);
 }
 
 /** The recipe a string from `encodeRecipe` names; throws on a string that isn't one. */
@@ -544,11 +576,11 @@ export function decodeRecipe(text: string): Recipe
     if (head !== version) {throw new Error(`recipe link version "${head ?? ""}" is not ${version}`);}
     const values = new Map(fields.map(field => [field.charAt(0), field.slice(1)]));
     if (values.size !== fields.length) {throw new Error("a recipe link field appears twice");}
-    if ([...values.keys()].some(tag => !"spktwrdg".includes(tag) || tag === "")) {throw new Error("a recipe link has an unknown field");}
+    if ([...values.keys()].some(tag => !"spktwrdgm".includes(tag) || tag === "")) {throw new Error("a recipe link has an unknown field");}
     const style = values.get("s") ?? "";
     const progression = values.get("p") ?? "";
     const tempo = values.get("t") ?? "";
     if (!idPattern.test(style) || !idPattern.test(progression)) {throw new Error("a recipe link needs a style and a progression");}
     if (!/^[1-9]\d*$/.test(tempo)) {throw new Error("a recipe link needs a tempo");}
-    return { style, progression, key: decodeKey(values.get("k") ?? ""), tempo: Number(tempo), melody: decodeMelody(values.get("w"), values.get("r"), values.get("d"), values.get("g")) };
+    return { style, progression, key: decodeKey(values.get("k") ?? ""), tempo: Number(tempo), melody: decodeMelody(values.get("w"), values.get("r"), values.get("d"), values.get("g"), values.get("m")) };
 }

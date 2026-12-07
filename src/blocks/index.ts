@@ -1,6 +1,7 @@
 import type { Mode } from "../harmony.ts";
 import type { Blocks, Recipe } from "../recipe.ts";
 import { melodies } from "./melodies.ts";
+import { motifs } from "./motifs.ts";
 import { progressions } from "./progressions.ts";
 import { styles } from "./styles.ts";
 import trimData from "./trims.json" with { type: "json" };
@@ -9,7 +10,7 @@ import trimData from "./trims.json" with { type: "json" };
 const trims: Readonly<Partial<Record<string, number>>> = trimData;
 
 /** Every block a recipe can name, and each style's trim. */
-export const blocks: Blocks = { styles, progressions, melodies, trims };
+export const blocks: Blocks = { styles, progressions, melodies, motifs, trims };
 
 /** A recipe the checks play, and the library tune it must reproduce note for note, if any. */
 export interface Reference {

@@ -3,20 +3,21 @@
 // and its instruments wired soundly, no trim file names a tune, style or voice that isn't there,
 // every reference recipe survives its link and reproduces
 // the library tune it was written from, every pairing of style and progression compiles (with a
-// stand-in melody and with generated ones), the melody generator's rules hold over many seeds, the
+// stand-in melody and with generated ones), the melody generator's rules hold over many seeds, on
+// every motif too, which must mostly come out as written, the
 // workshop's dice keep what is locked and always make a recipe that compiles, and the verdict
 // export reads back as written. Levels need a render, a manual step: see renderCheck in check.ts.
 
 import { blocks, references } from "./blocks/index.ts";
 import { differences, guideMelody, instrumentProblems, keyVariants, machineTunes, outOfRange, pairings } from "./check.ts";
 import type { Chord, Meter, Mode } from "./harmony.ts";
-import { meters, modes } from "./harmony.ts";
+import { degreeOffset, meters, modes } from "./harmony.ts";
 import { library } from "./library/index.ts";
 import libraryTrims from "./library/trims.json" with { type: "json" };
 import { auditions, auditionTrimIds } from "./machines/auditions.ts";
 import { machines, machineTrims, onMachine } from "./machines/index.ts";
-import type { ComposedMelody, MelodyNote } from "./melody.ts";
-import { chordAt, chordTones, composeMelody, densities, forms, generateMelody, parseCell, strongSteps } from "./melody.ts";
+import type { ComposedMelody, MelodyNote, MotifBars, MotifNote } from "./melody.ts";
+import { chordAt, chordTones, composeMelody, densities, forms, generateMelody, parseCell, parseMotif, strongSteps } from "./melody.ts";
 import { sequence } from "./random.ts";
 import type { Rating } from "./ratings.ts";
 import { formatRatings, parseRatings } from "./ratings.ts";
@@ -24,7 +25,7 @@ import type { Accompaniment, Recipe, Style } from "./recipe.ts";
 import { accompanimentFor, compile, currentGenerator, decodeRecipe, encodeRecipe, generators, progressionBars } from "./recipe.ts";
 import type { Role, Score } from "./score.ts";
 import type { Part } from "./workshop.ts";
-import { fittingMelodies, parts, rollRecipe } from "./workshop.ts";
+import { fittingMotifs, melodyFits, parts, rollRecipe } from "./workshop.ts";
 
 /** What the generator's rules come to over many melodies: the extremes, a variety report per style, and the melodies that broke a rule. */
 export interface MelodyReport {
@@ -183,6 +184,124 @@ export function inspectMelodies(seeds: number): MelodyReport
     return report;
 }
 
+/** What the motifs come to: how many melodies were made on one, and per motif how often its first bar came out note for note. */
+export interface MotifReport {
+    melodies: number;
+    /** Per motif, the share of its melodies whose first bar came out as written (up to the octave), and of its first bar's notes that did. */
+    fidelity: { id: string; whole: number; notes: number }[];
+    problems: string[];
+}
+
+/** The fewest motifs, and the share of its notes a motif must keep on average, or its writing fights the rules. */
+const motifCount = 30;
+const motifFidelity = 0.8;
+
+// The motif blocks themselves: enough of them, ids unique and link-safe, lines that parse in their meter, a motif for every style's meter.
+function motifProblems(): string[]
+{
+    const found: string[] = [];
+    if (blocks.motifs.length < motifCount) {found.push(`${String(blocks.motifs.length)} motifs, wants at least ${String(motifCount)}`);}
+    const ids = blocks.motifs.map(motif => motif.id);
+    found.push(...ids.filter((id, i) => ids.indexOf(id) !== i).map(id => `motif ${id} appears twice`));
+    found.push(...ids.filter(id => !/^[a-z0-9-]+$/.test(id)).map(id => `motif id "${id}" is not lowercase letters, digits and "-"`));
+    for (const motif of blocks.motifs)
+    {
+        try
+        {
+            parseMotif(motif.line, motif.meter);
+        }
+        catch (error)
+        {
+            found.push(`motif ${motif.id}: ${String(error)}`);
+        }
+    }
+    found.push(...blocks.styles.filter(style => fittingMotifs(blocks, style.id).length === 0).map(style => `style ${style.id} has no motif in ${style.meter}`));
+    return found;
+}
+
+// How many of the motif's first-bar notes a melody plays as written (up to the octave, moved to the
+// first chord), or null when its first bar doesn't have the motif's rhythm. The first bar is written
+// over the tonic chord; a second meets the progression's chord and bends to it, so it isn't counted.
+function firstBarFidelity(melody: readonly (readonly MelodyNote[])[], motif: MotifBars, chords: readonly (readonly Chord[])[], mode: Mode, tonic: number): { kept: number; notes: number } | null
+{
+    const root = Math.max(0, modes[mode].indexOf((chords[0]?.[0]?.root ?? 0) % 12));
+    const wanted = (chords[0]?.length ?? 1) === 1 ? motif[0] ?? [] : [];
+    const played = wanted.length === 0 ? [] : melody[0] ?? [];
+    const differs = (entry: MelodyNote, note: MotifNote | undefined): boolean => !note || entry.length !== note.length || (entry.note === null) !== (note.degree === null);
+    if (played.length !== wanted.length || played.some((entry, i) => differs(entry, wanted[i]))) {return null;}
+    const offsets = wanted.map(note => note.degree === null ? null : tonic + degreeOffset(mode, note.degree + root + 1) + note.alter);
+    const octaves = played.flatMap((entry, i) => entry.note === null || offsets[i] === null ? [] : [entry.note - (offsets[i] ?? 0)]);
+    const count = (octave: number): number => octaves.filter(found => found === octave).length;
+    const octave = [...new Set(octaves)].sort((a, b) => count(b) - count(a))[0] ?? 0;
+    return { kept: count(octave), notes: octaves.length };
+}
+
+/** Generates melodies on every motif, for every style in its meter and every progression with each of `seeds` seeds, holds them to the generator's rules (as inspectMelodies does) and reports how faithfully the motif came out. */
+export function inspectMotifs(seeds: number): MotifReport
+{
+    const report: MotifReport = { melodies: 0, fidelity: [], problems: [] };
+    const problem = (message: string): void =>
+    {
+        if (report.problems.length < 20) {report.problems.push(message);}
+    };
+    for (const motif of blocks.motifs)
+    {
+        let bars: ReturnType<typeof parseMotif>;
+        try
+        {
+            bars = parseMotif(motif.line, motif.meter);
+        }
+        catch
+        {
+            continue;
+        }
+        let whole = 0;
+        let kept = 0;
+        let notes = 0;
+        let tunes = 0;
+        for (const style of blocks.styles.filter(entry => entry.meter === motif.meter))
+        {
+            for (const progression of blocks.progressions)
+            {
+                const chords = progressionBars(progression);
+                for (let seed = 1; seed <= seeds; seed++)
+                {
+                    const density = densities[seed % densities.length] ?? "medium";
+                    const request = { bars: chords, tonic: seed % 12, mode: progression.mode, meter: style.meter, range: style.lead.range, density, cells: style.cells, seed, motif: bars };
+                    const where = `motif ${motif.id}, ${style.id} over ${progression.id}, ${density} seed ${String(seed)}`;
+                    let melody: MelodyNote[][];
+                    try
+                    {
+                        melody = generateMelody(request);
+                    }
+                    catch (error)
+                    {
+                        problem(`${where}: ${String(error)}`);
+                        continue;
+                    }
+                    report.melodies++;
+                    if (JSON.stringify(generateMelody(request)) !== JSON.stringify(melody)) {problem(`${where}: two runs differ`);}
+                    for (const found of [...harmonyProblems(melody, chords, style.meter, progression.mode, request.tonic), ...motionOf(melody).problems]) {problem(`${where}: ${found}`);}
+                    const fidelity = firstBarFidelity(melody, bars, chords, progression.mode, request.tonic);
+                    if (!fidelity)
+                    {
+                        problem(`${where}: the motif's rhythm did not come out`);
+                        continue;
+                    }
+                    kept += fidelity.kept;
+                    notes += fidelity.notes;
+                    if (fidelity.kept === fidelity.notes) {whole++;}
+                    tunes++;
+                }
+            }
+        }
+        const fidelity = { id: motif.id, whole: whole / Math.max(1, tunes), notes: kept / Math.max(1, notes) };
+        report.fidelity.push(fidelity);
+        if (fidelity.notes < motifFidelity) {problem(`motif ${motif.id} keeps ${percent(kept, notes)} of its notes, wants ${percent(motifFidelity, 1)}`);}
+    }
+    return report;
+}
+
 // Every style's rhythm cells parse in its meter, at least eight different ones per density.
 function cellProblems(): string[]
 {
@@ -276,7 +395,7 @@ function frozenProblems(): string[]
     });
 }
 
-/** Every pairing in its three keys compiled with a seeded melody in each density by every generator (one seed per recipe), its notes in range and its link decoding to the same recipe, as messages. Not rendered: a rolled tune's level is for the page that plays it. */
+/** Every pairing in its three keys compiled with a seeded melody in each density by every generator (one seed per recipe), and on a motif of the style's meter by the current one, its notes in range and its link decoding to the same recipe, as messages. Not rendered: a rolled tune's level is for the page that plays it. */
 export function inspectSeededPairings(): { recipes: number; problems: string[] }
 {
     const problems: string[] = [];
@@ -286,11 +405,15 @@ export function inspectSeededPairings(): { recipes: number; problems: string[] }
         const progression = blocks.progressions.find(entry => entry.id === pairing.progression);
         const tempo = references.find(entry => entry.recipe.style === pairing.style)?.recipe.tempo;
         if (!progression || tempo === undefined) {continue;}
+        const motifs = fittingMotifs(blocks, pairing.style);
         for (const [d, density] of densities.entries())
         {
-            for (const generator of generators)
+            const seed = index * densities.length + d + 1;
+            const motif = motifs[seed % Math.max(1, motifs.length)];
+            const melodies = [...generators.map(generator => ({ seed, density, generator })), ...motif ? [{ seed, density, generator: currentGenerator, motif: motif.id }] : []];
+            for (const melody of melodies)
             {
-                const recipe: Recipe = { style: pairing.style, progression: pairing.progression, key: { tonic: pairing.tonic, mode: progression.mode }, tempo, melody: { seed: index * densities.length + d + 1, density, generator } };
+                const recipe: Recipe = { style: pairing.style, progression: pairing.progression, key: { tonic: pairing.tonic, mode: progression.mode }, tempo, melody };
                 const link = encodeRecipe(recipe);
                 recipes++;
                 try
@@ -419,7 +542,7 @@ export function inspectRolls(count: number): string[]
         kept("key", next.key.tonic === recipe.key.tonic);
         kept("tempo", next.tempo === recipe.tempo, style !== undefined && (recipe.tempo < style.tempo[0] || recipe.tempo > style.tempo[1]));
         const melody = recipe.melody;
-        kept("melody", JSON.stringify(next.melody) === JSON.stringify(melody), "written" in melody && !fittingMelodies(blocks, next.style, next.progression).some(entry => entry.id === melody.written));
+        kept("melody", JSON.stringify(next.melody) === JSON.stringify(melody), !melodyFits(blocks, melody, next.style, next.progression));
         try
         {
             found.push(...outOfRange(compile(next, blocks)).map(problem => `${link}: ${problem}`));
@@ -445,13 +568,16 @@ function ratingProblems(): string[]
     return found;
 }
 
+// Seeds per motif, style in its meter and progression.
+const motifSeeds = 20;
+
 /** Every check that needs no audio, with `seeds` seeds for the melody generator on each style and progression: lines to print, and the failures. */
 export function checkData(seeds: number): { lines: string[]; failures: string[] }
 {
     const trims = trimProblems();
     const failures: string[] = [...trims.failures, ...ratingProblems(), ...frozenProblems(), ...cellProblems(), ...accompanimentProblems()];
     failures.push(...blocks.styles.filter(style => !references.some(reference => reference.recipe.style === style.id)).map(style => `style ${style.id} has no reference recipe`));
-    failures.push(...writtenProblems(), ...machineProblems());
+    failures.push(...writtenProblems(), ...machineProblems(), ...motifProblems());
     for (const { recipe, reproduces, differs } of references)
     {
         for (const [index, variant] of keyVariants(recipe).entries()) {failures.push(...recipeProblems(variant, index === 0 && reproduces !== undefined ? { id: reproduces, differs } : null));}
@@ -488,6 +614,9 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     failures.push(...melodies.problems.map(problem => `melody: ${problem}`));
     const wanted = seeds * blocks.styles.length * blocks.progressions.length;
     if (melodies.melodies !== wanted) {failures.push(`melody: ${String(melodies.melodies)} melodies came out, wanted ${String(wanted)}`);}
+    const motifs = inspectMotifs(motifSeeds);
+    failures.push(...motifs.problems.map(problem => `motif: ${problem}`));
+    const byFidelity = [...motifs.fidelity].sort((a, b) => a.notes - b.notes);
     const lines = [
         ...trims.unlevelled.length > 0 ? [`Not levelled yet, playing at trim 1: ${trims.unlevelled.join(", ")} (run await larksong.level() in the page to level them)`] : [],
         `${String(library.length)} library tunes, ${String(auditions.length)} machine-voice auditions and ${String(references.length * 3)} reference recipes compile, in range`,
@@ -498,6 +627,8 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         `${String(melodies.melodies)} melodies by generator ${String(currentGenerator)}: every strong beat a chord tone, no clash with a chord, every leap turned back by step; widest move ${String(melodies.widestMove)} semitones, widest span ${String(melodies.widestSpan)}, fewest steps ${(melodies.fewestSteps * 100).toFixed(0)} % of moves`,
         "Variety (reported, not required):",
         ...melodies.variety.map(line => `  ${line}`),
+        `${String(blocks.motifs.length)} motifs, ${String(motifs.melodies)} melodies on them (${String(motifSeeds)} seeds per motif, style in its meter and progression) keep the generator's rules; notes of the motif's first bar kept as written (and whole first bars), least faithful first:`,
+        `  ${byFidelity.map(entry => `${entry.id} ${(entry.notes * 100).toFixed(0)} % (whole ${(entry.whole * 100).toFixed(0)} %)`).join(", ")}`,
     ];
     return { lines, failures };
 }
