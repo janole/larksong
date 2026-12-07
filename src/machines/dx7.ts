@@ -20,6 +20,18 @@ export const dx7 = {
             { ratio: 1, level: 0.6, to: [4], feedback: 0.5, decay: 0.6, sustain: 0.1, release: 0.3 },
         ],
     },
+    // Two harmonic pairs that hold: a reedy body whose brightness settles after the front, and a soft octave on top for the glass. No inharmonic partials, so a melody stays a melody.
+    lead: {
+        kind: "fm",
+        level: 0.2,
+        touch: 0.5,
+        operators: [
+            { ratio: 1, level: 0.75, attack: 0.008, decay: 0.6, sustain: 0.8, release: 0.15 },
+            { ratio: 1, level: 1.3, to: [0], attack: 0.005, decay: 0.25, sustain: 0.45, release: 0.15 },
+            { ratio: 2, level: 0.25, attack: 0.008, decay: 0.5, sustain: 0.6, release: 0.15 },
+            { ratio: 1, level: 0.6, to: [2], decay: 0.15, sustain: 0.3, release: 0.15 },
+        ],
+    },
     // Two pairs with inharmonic modulators that die slowly: a tubular bell.
     bells: {
         kind: "fm",
@@ -57,14 +69,14 @@ export const dx7 = {
     },
 } satisfies Readonly<Record<string, Instrument>>;
 
-/** The DX7 as a machine: bells on the tune, the electric piano on chords and figures, brass for pads and the plucky bass; it had no drums, so the tune keeps its own. */
+/** The DX7 as a machine: a glassy FM lead on the tune, the electric piano on chords and figures, brass for pads and the plucky bass; it had no drums, so the tune keeps its own. */
 export const dx7Machine: Machine = {
     id: "dx7",
     name: "DX7",
-    blurb: "glassy FM bells on the tune, the electric piano on the chords, brass pads and a plucky FM bass.",
+    blurb: "a glassy FM lead on the tune, the electric piano on the chords, brass pads and a plucky FM bass.",
     roomSeconds: 2.2,
     parts: {
-        lead: { instrument: dx7.bells },
+        lead: { instrument: dx7.lead },
         harmony: { instrument: dx7.epiano, gain: 0.7 },
         arp: { instrument: dx7.epiano, gain: 0.6 },
         pad: { instrument: dx7.brass, gain: 0.45 },

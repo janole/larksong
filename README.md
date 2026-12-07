@@ -165,7 +165,7 @@ A machine plays any tune in the voices of an iconic synth or console. Each track
 
 | Machine | Lead | Chords (`harmony`) and figures (`arp`) | Pad | Bass | Drums |
 | --- | --- | --- | --- | --- | --- |
-| `dx7` DX7 | FM bells | FM electric piano | FM brass, soft | FM bass | the tune's |
+| `dx7` DX7 | FM lead | FM electric piano | FM brass, soft | FM bass | the tune's |
 | `juno` Juno-106 | analog lead, an octave down, chorus I | analog brass (figures an octave down), chorus I | analog pad, chorus II | analog bass | the tune's |
 | `genesis` Sega Genesis | FM lead | FM piano | the FM lead, soft | FM bass | FM kick and snare, noise hats |
 | `c64` Commodore 64 | swept pulse | chords as fast arpeggios | the same, softer | filtered pulse | SID drums |
@@ -185,7 +185,7 @@ Each tune on each machine plays at its own trim from `src/machines/tune-trims.js
 Each voice can also be heard alone on a short audition:
 
 ```js
-larksong.auditions.map(score => score.id)  // dx7-epiano, juno-lead, juno-pad, genesis-drums, c64-arp, ...
+larksong.auditions.map(score => score.id)  // dx7-lead, dx7-epiano, juno-lead, juno-pad, genesis-drums, c64-arp, ...
 larksong.audition("juno-pad")              // plays it; Space or Play stops it
 ```
 

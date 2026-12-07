@@ -65,6 +65,7 @@ const kit = (id: string, name: string, drums: Readonly<Record<keyof typeof kitBa
     ]);
 
 const written: readonly WrittenScore[] = [
+    voice("dx7-lead", "DX7 · Lead", dx7.lead, "lead"),
     voice("dx7-epiano", "DX7 · E-piano", dx7.epiano, "chords"),
     voice("dx7-bells", "DX7 · Bells", dx7.bells, "bells"),
     voice("dx7-brass", "DX7 · Brass", dx7.brass, "chords"),
