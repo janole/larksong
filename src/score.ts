@@ -253,11 +253,11 @@ export type Role = "lead" | "harmony" | "bass" | "pad" | "arp" | "kick" | "snare
 
 /**
  * What an automation lane moves. On the track: "level" (a gain on top of the mix, 1 as written),
- * "room" and "echo" (the send, in place of the track's) and "chorus" (the chorus's mix, in place of
- * its own). In the voice, for the kinds that declare it (see expression.ts): "cutoff" (octaves above
+ * "room", "echo", "plate", "hall", "gated" and "delay" (the send, in place of the track's) and
+ * "chorus" (the chorus's mix, in place of its own). In the voice, for the kinds that declare it (see expression.ts): "cutoff" (octaves above
  * or below the filter as written) and "width" (added to the pulse's duty).
  */
-export type LaneParam = "level" | "room" | "echo" | "chorus" | "cutoff" | "width";
+export type LaneParam = "level" | "room" | "echo" | "plate" | "hall" | "gated" | "delay" | "chorus" | "cutoff" | "width";
 
 /** One parameter's curve over the bars: points of a bar position (0 is the first bar's start, `bars` the loop's end) and a value, straight lines between them, held before the first and after the last; every loop plays it again. */
 export interface Lane {
@@ -274,6 +274,13 @@ interface TrackBase {
     /** The sends to the room and the echo, 0 to 1; none by default. */
     room?: number;
     echo?: number;
+    /** The sends to the score's plate, hall and gated reverbs and its stereo delay (see `Production`), 0 to 1; none by default. */
+    plate?: number;
+    hall?: number;
+    gated?: number;
+    delay?: number;
+    /** Soft clipping on the track before its level and pan, 0 to 1, as the analog voice's `drive`; none by default. */
+    drive?: number;
     /** The share of its length a note sounds for; 0.9 by default. */
     gate?: number;
     /** A chorus before the pan; none by default. */
@@ -299,6 +306,65 @@ export interface DrumTrack extends TrackBase {
 /** One instrument's part in a score. */
 export type Track = LineTrack | DrumTrack;
 
+/** A reverb made from shaped noise. A plate is dense and bright from the first moment; a hall waits, speaks in a few early reflections, then darkens as it decays. */
+export interface Reverb {
+    /** Seconds until the tail is 60 dB down; a plate 1.8 s and a hall 2.8 s by default. */
+    seconds?: number;
+    /** Seconds of silence before the first reflection; a plate 0.005 s and a hall 0.025 s by default. */
+    predelay?: number;
+    /** How fast the high end dies against the low, 0 (bright) to 1 (dark); a plate 0.2 and a hall 0.5 by default. */
+    damping?: number;
+}
+
+/** A gated reverb: a big, dense room that stops dead after `seconds`, the 1980s drum sound. */
+export interface GatedReverb {
+    /** Seconds before the gate shuts; 0.25 by default. */
+    seconds?: number;
+}
+
+/** A stereo delay with a filter in its loop: each side repeats after its own number of steps (3 is a dotted eighth and 4 a quarter in sixteenths). */
+export interface StereoDelay {
+    left: number;
+    right: number;
+    /** Each repeat's level against the one before, below 0.9. */
+    feedback: number;
+    /** Ping-pong: the repeats bounce left, right, left, each side waiting its own steps; false (each side repeats on its own) by default. */
+    pingPong?: boolean;
+    /** The loop's lowpass and highpass in hertz; 3000 and 250 by default. */
+    lowpass?: number;
+    highpass?: number;
+}
+
+/** A compressor on a bus; every setting left out takes the bus's default (see production.ts). */
+export interface Compressor {
+    /** Threshold in dB, -60 to 0. */
+    threshold?: number;
+    /** Ratio, 1 to 20. */
+    ratio?: number;
+    /** Knee in dB, 0 to 40. */
+    knee?: number;
+    /** Attack and release in seconds. */
+    attack?: number;
+    release?: number;
+    /** Make-up gain after it, 0 to 4. */
+    gain?: number;
+}
+
+/** A score's mix effects beyond the room and the echo: its reverbs and stereo delay (fed by the tracks' sends) and its bus compressors. Each is off unless the score sets it or a track sends to it. */
+export interface Production {
+    /** Settings for the reverbs and the delay the tracks send to; the defaults when left out (a delay of 3 steps left and 4 right at feedback 0.3). */
+    plate?: Reverb;
+    hall?: Reverb;
+    gated?: GatedReverb;
+    delay?: StereoDelay;
+    /** A compressor on the drum tracks (kick, snare, hat and perc), one on the pad tracks, and one on the whole score before the master limiter; none by default. */
+    bus?: {
+        drums?: Compressor;
+        pads?: Compressor;
+        master?: Compressor;
+    };
+}
+
 /** A whole tune as data: timing, mix and tracks. */
 export interface Score {
     /** A stable, URL-safe id. */
@@ -323,6 +389,8 @@ export interface Score {
     roomSeconds: number;
     /** The echo's delay in steps and its feedback. */
     echo: { steps: number; feedback: number };
+    /** Reverbs, stereo delay and bus compression; none by default. */
+    production?: Production;
     /** The tune's gain into the master, set so every tune plays at about the same loudness. */
     trim: number;
     tracks: readonly Track[];

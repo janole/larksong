@@ -1,11 +1,12 @@
-// The scheduler: plays a score's events on the audio clock through its room, its echo and the
-// master limiter. Step k of the loop sounds at a fixed offset from the start, so the timing can't
+// The scheduler: plays a score's events on the audio clock through its room, its echo, its
+// production (see production.ts) and the master limiter. Step k of the loop sounds at a fixed offset from the start, so the timing can't
 // drift. Notes are placed 1.5 s ahead, which keeps a background tab playing when the browser slows
 // its timers to one a second.
 
 import { laneSpan } from "./expression.ts";
 import type { NoteEvent } from "./notation.ts";
 import { compileScore } from "./notation.ts";
+import { productionChain } from "./production.ts";
 import { sequence } from "./random.ts";
 import type { Chorus, Lane, LaneParam, Score, Track } from "./score.ts";
 import { bendTime, type ChordVoice, type Curve, type NoteShape, voice } from "./voices.ts";
@@ -142,13 +143,15 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
         return node;
     };
     const bus = gain(score.trim, destination);
+    const production = productionChain(context, score, bus);
+    const mix = production.mix;
     const room = new ConvolverNode(context, { buffer: roomBuffer(context.sampleRate, score.roomSeconds) });
-    room.connect(bus);
+    room.connect(mix);
     const delay = new DelayNode(context, { delayTime: score.echo.steps * score.stepSeconds, maxDelayTime: 2 });
     const dark = new BiquadFilterNode(context, { type: "lowpass", frequency: 2600, Q: 0.5 });
     delay.connect(dark);
     dark.connect(gain(score.echo.feedback, delay));
-    dark.connect(bus);
+    dark.connect(mix);
     const swings: OscillatorNode[] = [];
     // The parameters each track-level lane moves, laid out a loop at a time as the notes are placed.
     const moved: { lane: Lane; params: AudioParam[] }[] = [];
@@ -157,17 +160,23 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
         const input = new GainNode(context, { gain: 1 });
         const lane = (param: LaneParam): Lane | undefined => track.lanes?.find(entry => entry.param === param);
         const level = lane("level");
-        // A level lane gets a gain of its own, apart from the input's, which a stop fades.
+        // Saturation, then a level lane's gain of its own, apart from the input's, which a stop fades.
         let out: AudioNode = input;
+        const saturation = production.saturation(track);
+        if (saturation)
+        {
+            input.connect(saturation);
+            out = saturation;
+        }
         if (level)
         {
             const levelGain = new GainNode(context, { gain: 1 });
-            input.connect(levelGain);
+            out.connect(levelGain);
             out = levelGain;
             moved.push({ lane: level, params: [levelGain.gain] });
         }
         const panner = new StereoPannerNode(context, { pan: track.pan ?? 0 });
-        panner.connect(bus);
+        panner.connect(production.trackOut(track));
         out.connect(panner);
         if (track.chorus)
         {
@@ -176,10 +185,11 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
             const mix = lane("chorus");
             if (mix) {moved.push({ lane: mix, params: made.mixes });}
         }
-        for (const [param, value, to] of [["room", track.room, room], ["echo", track.echo, delay]] as const)
+        const sends = [["room", track.room, room], ["echo", track.echo, delay], ...(["plate", "hall", "gated", "delay"] as const).map(param => [param, track[param], production.send[param]] as const)] as const;
+        for (const [param, value, to] of sends)
         {
             const send = lane(param);
-            if (!value && !send) {continue;}
+            if ((!value && !send) || !to) {continue;}
             const node = gain(value ?? 0, to);
             out.connect(node);
             if (send) {moved.push({ lane: send, params: [node.gain] });}

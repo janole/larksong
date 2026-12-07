@@ -214,6 +214,7 @@ export function differences(a: Score, b: Score, allowed: Readonly<Partial<Record
     };
     for (const field of ["key", "tempo", "meter", "bars", "stepsPerBar", "stepSeconds", "roomSeconds", "echo"] as const) {same(field, a[field], b[field]);}
     same("swing", a.swing ?? 0.5, b.swing ?? 0.5);
+    same("production", a.production ?? null, b.production ?? null);
     same("track count", a.tracks.length, b.tracks.length);
     const eventsA = compileScore(a).events;
     const eventsB = compileScore(b).events;
@@ -227,7 +228,8 @@ export function differences(a: Score, b: Score, allowed: Readonly<Partial<Record
         same(`${where} instrument`, track.instrument, other.instrument);
         same(`${where} role`, track.role, other.role);
         same(`${where} expression`, [track.lanes ?? null, track.human ?? 0, track.glide ?? null], [other.lanes ?? null, other.human ?? 0, other.glide ?? null]);
-        same(`${where} mix`, [track.pan ?? 0, track.room ?? 0, track.echo ?? 0, track.gate ?? 0.9, track.chorus ?? null], [other.pan ?? 0, other.room ?? 0, other.echo ?? 0, other.gate ?? 0.9, other.chorus ?? null]);
+        const mix = (t: Track): unknown[] => [t.pan ?? 0, t.room ?? 0, t.echo ?? 0, t.plate ?? 0, t.hall ?? 0, t.gated ?? 0, t.delay ?? 0, t.drive ?? 0, t.gate ?? 0.9, t.chorus ?? null];
+        same(`${where} mix`, mix(track), mix(other));
         const barsB = bars(eventsB, index);
         const differing = bars(eventsA, index).flatMap((bar, i) => bar === barsB[i] ? [] : [i + 1]);
         same(`${where} bars whose notes differ`, differing, allowed[track.name] ?? []);
