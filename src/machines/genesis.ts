@@ -1,5 +1,5 @@
-// The Sega Genesis's voices: four-operator FM from its YM2612, and drums from FM and from the noise
-// channel of its SN76489. Operators are listed carriers first; a modulator names what it drives.
+// The Sega Genesis's voices: four-operator FM from its YM2612, an FM kick, and snare and hats from
+// the noise channel of its SN76489. Operators are listed carriers first; a modulator names what it drives.
 
 import type { Machine } from "../machine.ts";
 import type { Instrument } from "../score.ts";
@@ -53,26 +53,18 @@ export const genesis = {
             { ratio: 1, level: 1.5, to: [0], decay: 0.02, sustain: 0, release: 0.02 },
         ],
     },
-    // An FM snare: an inharmonic modulator with heavy feedback, close to noise.
-    snare: {
-        kind: "fm",
-        level: 0.35,
-        note: 52,
-        sweep: { semitones: 5, seconds: 0.03 },
-        operators: [
-            { ratio: 1, level: 0.7, decay: 0.08, sustain: 0, release: 0.05 },
-            { ratio: 2.37, level: 8, to: [0], feedback: 1.2, decay: 0.1, sustain: 0, release: 0.05 },
-        ],
-    },
+    // The noise channel through a band: most Genesis snares came from the PSG's noise. An FM
+    // snare (an inharmonic modulator at a high index) warbled as its index died away.
+    snare: { kind: "hit", level: 0.3, filter: "bandpass", frequency: 1900, q: 0.8, attack: 0.001, decay: 0.07 },
     // The noise channel: a short burst of bright noise.
     hat: { kind: "hit", level: 0.18, filter: "highpass", frequency: 7500, q: 0.7, decay: 0.025 },
 } satisfies Readonly<Record<string, Instrument>>;
 
-/** The Genesis as a machine: the FM lead, the FM piano on chords and figures, the lead held soft for pads, the twangy bass and its FM and noise drums, played nearly dry, as the console had no reverb. */
+/** The Genesis as a machine: the FM lead, the FM piano on chords and figures, the lead held soft for pads, the twangy bass, an FM kick and noise snare and hats, played nearly dry, as the console had no reverb. */
 export const genesisMachine: Machine = {
     id: "genesis",
     name: "Sega Genesis",
-    blurb: "four-operator FM: a reedy lead, a struck piano on the chords, a twangy slap bass and FM drums, nearly dry.",
+    blurb: "four-operator FM: a reedy lead, a struck piano on the chords, a twangy slap bass, an FM kick and noise snare and hats, nearly dry.",
     roomSeconds: 0.9,
     wet: 0.4,
     parts: {
