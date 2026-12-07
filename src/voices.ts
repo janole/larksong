@@ -478,15 +478,7 @@ function fm(settings: FmInstrument): Voice
                 const carrier = oscillators[target];
                 if (carrier) {bus.connect(carrier.frequency);}
             }
-            // A modulator that is itself modulated has a sideband at 0 Hz (2f less twice f), which
-            // would shift the pitch of what it drives and beat against the carrier: block it.
-            let into: AudioNode = bus;
-            if (operators.some(other => other.to?.includes(index)))
-            {
-                into = new BiquadFilterNode(context, { type: "highpass", frequency: 20, Q: Math.SQRT1_2 });
-                into.connect(bus);
-            }
-            oscillator.connect(envelope(context, into, time, seconds, amount * base * ratio * touched, shape).gain);
+            oscillator.connect(envelope(context, bus, time, seconds, amount * base * ratio * touched, shape).gain);
         });
     };
 }

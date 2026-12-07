@@ -62,7 +62,7 @@ function widthProblems(duty: number, sweep: WidthSweep | undefined): string[]
     return duty - swing < 0.02 || duty + swing > 0.98 ? [`pulse width ${String(duty)} ± ${String(swing)} leaves 0.02 to 0.98`] : [];
 }
 
-// What is wrong with an FM voice's wiring: two to six operators, a carrier, and every modulator driving operators before it.
+// What is wrong with an FM voice's wiring: two to six operators, a carrier, and every modulator driving carriers before it.
 function fmProblems(instrument: FmInstrument): string[]
 {
     const { operators } = instrument;
@@ -73,6 +73,10 @@ function fmProblems(instrument: FmInstrument): string[]
     {
         const wrong = (operator.to ?? []).filter(target => !Number.isInteger(target) || target < 0 || target >= index);
         found.push(...wrong.map(target => `operator ${String(index + 1)} modulates operator ${String(target + 1)}, which must come before it`));
+        // The voice modulates frequency, not phase as the chips did, and a modulator driving another
+        // modulator made the Genesis lead warble by octaves in Chrome: modulators drive carriers only.
+        const chained = (operator.to ?? []).filter(target => operators[target]?.to !== undefined);
+        found.push(...chained.map(target => `operator ${String(index + 1)} modulates operator ${String(target + 1)}, a modulator; modulators may drive carriers only`));
     });
     return found;
 }
