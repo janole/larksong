@@ -78,7 +78,7 @@
 .cs-key:hover { background: linear-gradient(180deg, #f8f2e3, #e0d6be); }
 .cs-key:disabled { opacity: 0.5; cursor: default; }
 .cs-key:active:not(:disabled), .cs-key.down { transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(125, 110, 85, 0.5), 0 1px 0 #b3a688, 0 2px 0 1px #6b614d, 0 3px 4px rgba(60, 40, 20, 0.28); }
-.cs-key[aria-checked="true"] {
+.cs-key[aria-checked="true"], .cs-tkey[aria-pressed="true"] {
     transform: translateY(2px);
     color: var(--cs-amber);
     --capc: #23140a;
@@ -86,7 +86,7 @@
     background: radial-gradient(ellipse 90% 80% at 50% 30%, #43260c, #1a0f06);
     box-shadow: inset 0 0 0 2px #0e0905, inset 0 0 16px rgba(255, 150, 30, 0.3), 0 2px 0 #6b614d, 0 3px 0 1px #4d4537, 0 0 16px rgba(255, 160, 40, 0.4);
 }
-.cs-key[aria-checked="true"] svg { filter: drop-shadow(0 0 5px rgba(255, 150, 30, 0.8)); }
+.cs-key[aria-checked="true"] svg, .cs-tkey[aria-pressed="true"] svg { filter: drop-shadow(0 0 5px rgba(255, 150, 30, 0.8)); }
 .cs-led { width: 9px; height: 9px; border-radius: 2px; background: #6b4a22; box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.6); }
 [aria-pressed="true"] > .cs-led { background: var(--cs-amber); box-shadow: 0 0 0 1px #9a5a10, 0 0 9px 2px rgba(255, 160, 40, 0.85); }
 .cs-key.cs-blink .cs-led { animation: cs-blink 0.18s 3; }
