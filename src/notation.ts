@@ -14,6 +14,7 @@
 // "e5:4/1*" and "[c4 e4 g4]:4?". A note glides or bends in, not both; a chord doesn't glide.
 
 import { expressionProblems, humanOffsets } from "./expression.ts";
+import { productionProblems } from "./production.ts";
 import type { Score, Track } from "./score.ts";
 
 /** One sounding moment of a track: notes that start on a step and last some steps. */
@@ -215,10 +216,10 @@ function trackEvents(score: Score, track: Track): Omit<NoteEvent, "track">[]
     return "line" in track ? parseLine(score, track.line, where) : parseDrum(score, track.drum, where);
 }
 
-/** Parses every track of a score into events in step order (tracks in score order within a step), each nudged by its track's human timing; throws on a bar that doesn't add up, a glide with no note to start from, or unsound lanes. */
+/** Parses every track of a score into events in step order (tracks in score order within a step), each nudged by its track's human timing; throws on a bar that doesn't add up, a glide with no note to start from, unsound lanes or unsound production. */
 export function compileScore(score: Score): CompiledScore
 {
-    const problems = expressionProblems(score);
+    const problems = [...expressionProblems(score), ...productionProblems(score)];
     if (problems.length > 0) {throw new Error(problems.join("; "));}
     const events = score.tracks.flatMap((track, index) =>
     {

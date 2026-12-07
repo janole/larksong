@@ -16,7 +16,8 @@ their library tunes, no trim names a tune or style that's gone, the melody
 generator's rules hold over 40 seeds per style and progression, and the
 workshop's dice keep their locks and make recipes that compile, every chord
 symbol parses, voice leading keeps every voice within a fifth, and every
-loop compiles to the same events as before.
+loop compiles to the same events as before and turns on no production
+effect.
 
 **No browser tests, for now.** Larksong is private and has one listener, so
 nothing in the gate or CI opens a browser, and agents don't start one either:

@@ -4,7 +4,7 @@
 // is data, like a score, so it can go into a link later.
 
 import { laneParams } from "./expression.ts";
-import type { Chorus, Instrument, Role, Score, Track } from "./score.ts";
+import type { Chorus, Instrument, LaneParam, Role, Score, Track } from "./score.ts";
 
 /** What a machine plays one role with. */
 export interface MachinePart {
@@ -27,7 +27,7 @@ export interface Machine {
     parts: Readonly<Partial<Record<Role, MachinePart>>>;
     /** The room's length in seconds; the tune's by default. */
     roomSeconds?: number;
-    /** Scales every track's room and echo sends: below 1 for the consoles, which had no reverb; 1 by default. */
+    /** Scales every track's sends (room, echo, reverbs and delay): below 1 for the consoles, which had no reverb; 1 by default. */
     wet?: number;
 }
 
@@ -37,6 +37,10 @@ function shiftLine(line: string, octaves: number): string
     return line.replaceAll(/\b([a-g][#b]?)(\d)\b/g, (_, name: string, octave: string) => `${name}${String(Number(octave) + octaves)}`);
 }
 
+// The sends a machine's wetness scales, and the lanes that move them.
+const wetSends = ["room", "echo", "plate", "hall", "gated", "delay"] as const;
+const wetParams = new Set<LaneParam>(wetSends);
+
 // A track's lanes with the sends scaled by `wet` and only those the track can move, or none.
 function machineLanes(track: Track, wet: number): Pick<Track, "lanes">
 {
@@ -44,14 +48,14 @@ function machineLanes(track: Track, wet: number): Pick<Track, "lanes">
     const allowed = laneParams(track);
     const lanes = track.lanes
         .filter(lane => allowed.includes(lane.param))
-        .map(lane => lane.param === "room" || lane.param === "echo" ? { ...lane, points: lane.points.map(([bar, value]) => [bar, value * wet] as const) } : lane);
+        .map(lane => wetParams.has(lane.param) ? { ...lane, points: lane.points.map(([bar, value]) => [bar, value * wet] as const) } : lane);
     return { lanes };
 }
 
 // A track as the machine plays it: its role's voice if the machine has one, the sends scaled either way.
 function machineTrack(track: Track, part: MachinePart | undefined, wet: number): Track
 {
-    const sends = { ...track.room === undefined ? {} : { room: track.room * wet }, ...track.echo === undefined ? {} : { echo: track.echo * wet } };
+    const sends = Object.fromEntries(wetSends.flatMap(send => track[send] === undefined ? [] : [[send, (track[send] ?? 0) * wet]]));
     if (!part) {return { ...track, ...sends, ...machineLanes(track, wet) };}
     const { chorus: _chorus, ...rest } = track;
     const instrument = { ...part.instrument, level: part.instrument.level * (part.gain ?? 1) };

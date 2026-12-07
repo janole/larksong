@@ -530,8 +530,8 @@ function filterChain(context: BaseAudioContext, filter: Filter, steep: boolean, 
     return next;
 }
 
-// A soft clipping curve: more `drive`, more squash.
-function driveCurve(drive: number): Float32Array<ArrayBuffer>
+/** A soft clipping curve: more `drive`, more squash. */
+export function driveCurve(drive: number): Float32Array<ArrayBuffer>
 {
     const gain = 1 + drive * 8;
     return Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(gain * (i / 512 - 1)) / Math.tanh(gain));

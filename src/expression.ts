@@ -11,7 +11,7 @@ export const maxHuman = 0.05;
 /** The parameters a track's lanes may move: the track's own, and those its instrument declares. */
 export function laneParams(track: Track): readonly LaneParam[]
 {
-    const params: LaneParam[] = ["level", "room", "echo"];
+    const params: LaneParam[] = ["level", "room", "echo", "plate", "hall", "gated", "delay"];
     if (track.chorus) {params.push("chorus");}
     const instrument = track.instrument;
     switch (instrument.kind)
@@ -81,6 +81,10 @@ const bounds: Readonly<Record<LaneParam, readonly [number, number]>> = {
     level: [0, 2],
     room: [0, 1],
     echo: [0, 1],
+    plate: [0, 1],
+    hall: [0, 1],
+    gated: [0, 1],
+    delay: [0, 1],
     chorus: [0, 2],
     cutoff: [-4, 4],
     width: [-0.45, 0.45],
