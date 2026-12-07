@@ -5,11 +5,12 @@
 // the library tune it was written from, every pairing of style and progression compiles (with a
 // stand-in melody and with generated ones), the melody generator's rules hold over many seeds, on
 // every motif too, which must mostly come out as written, the
-// workshop's dice keep what is locked and always make a recipe that compiles, and the verdict
-// export reads back as written. Levels need a render, a manual step: see renderCheck in check.ts.
+// workshop's dice keep what is locked and always make a recipe that compiles, the verdict
+// export reads back as written, and the chords hold (see check-chords.ts). Levels need a render, a manual step: see renderCheck in check.ts.
 
 import { blocks, references } from "./blocks/index.ts";
 import { differences, guideMelody, instrumentProblems, keyVariants, machineTunes, outOfRange, pairings } from "./check.ts";
+import { chordProblems } from "./check-chords.ts";
 import type { Chord, Meter, Mode } from "./harmony.ts";
 import { degreeOffset, meters, modes } from "./harmony.ts";
 import { library } from "./library/index.ts";
@@ -697,6 +698,9 @@ function switchTimingProblems(): string[]
 // Seeds per motif, style in its meter and progression.
 const motifSeeds = 2;
 
+// Random progressions of the richer chords the voice leading is checked over.
+const voicedProgressions = 1000;
+
 /** Every check that needs no audio, with `seeds` seeds for the melody generator on each style and progression: lines to print, and the failures. */
 export function checkData(seeds: number): { lines: string[]; failures: string[] }
 {
@@ -740,6 +744,8 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     failures.push(...melodies.problems.map(problem => `melody: ${problem}`));
     const wanted = seeds * blocks.styles.length * blocks.progressions.length;
     if (melodies.melodies !== wanted) {failures.push(`melody: ${String(melodies.melodies)} melodies came out, wanted ${String(wanted)}`);}
+    const chords = chordProblems(voicedProgressions);
+    failures.push(...chords.problems);
     const motifs = inspectMotifs(motifSeeds);
     failures.push(...motifs.problems.map(problem => `motif: ${problem}`));
     const byFidelity = [...motifs.fidelity].sort((a, b) => a.notes - b.notes);
@@ -754,6 +760,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         `${String(melodies.melodies)} melodies by generator ${String(currentGenerator)}: every strong beat a chord tone, no clash with a chord, no cross relation, every leap turned back by step; widest move ${String(melodies.widestMove)} semitones, widest span ${String(melodies.widestSpan)}, fewest steps ${(melodies.fewestSteps * 100).toFixed(0)} % of moves`,
         "Variety (reported, not required):",
         ...melodies.variety.map(line => `  ${line}`),
+        chords.line,
         `${String(blocks.motifs.length)} motifs, ${String(motifs.melodies)} melodies on them (${String(motifSeeds)} seeds per motif, style in its meter and progression) keep the generator's rules; notes of the motif's first bar kept as written (and whole first bars), least faithful first:`,
         `  ${byFidelity.map(entry => `${entry.id} ${(entry.notes * 100).toFixed(0)} % (whole ${(entry.whole * 100).toFixed(0)} %)`).join(", ")}`,
     ];
