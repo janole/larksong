@@ -31,8 +31,8 @@ export function stepMachine(id: string, by: number): string
     return machines[next]?.id ?? defaultMachine;
 }
 
-/** The URL hash that opens a library tune (`tune`) or a recipe link (`recipe`) on a machine. The default isn't written, so a link without a machine means the tune as written, as links always did. */
-export function linkHash(kind: "tune" | "recipe", ref: string, machine: string): string
+/** The URL hash that opens a library tune (`tune`), a recipe link (`recipe`) or a song link (`song`) on a machine. The default isn't written, so a link without a machine means the tune as written, as links always did. */
+export function linkHash(kind: "tune" | "recipe" | "song", ref: string, machine: string): string
 {
     return `#${kind}=${ref}${machine === defaultMachine ? "" : `&machine=${machine}`}`;
 }

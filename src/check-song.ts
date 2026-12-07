@@ -1,0 +1,211 @@
+// The song checks: the written test song compiles in range on every machine, the same every time,
+// with its sections covering its bars; its link reads back and bad links are refused; its key
+// change moves the last chorus up as written; its half-time chorus plays the style's half-time
+// drums; its loudest section is the last chorus and each section cut out on its own compiles to
+// the song's own notes in those bars; and forms that don't fit are refused.
+
+import { instrumentProblems, outOfRange } from "./check.ts";
+import { library } from "./library/index.ts";
+import { machines, onMachine } from "./machines/index.ts";
+import type { NoteEvent } from "./notation.ts";
+import { compileScore } from "./notation.ts";
+import type { LineTrack, Score } from "./score.ts";
+import type { FormSection, SongBlocks, SongRecipe } from "./song.ts";
+import { compileSong, decodeSong, encodeSong, loudestSection, sectionAt, sectionScore } from "./song.ts";
+import { songBlocks, testSongRecipe } from "./songs/index.ts";
+
+// A track's events from step `from` for `steps` steps, moved to start at 0, without human timing.
+function window(events: readonly NoteEvent[], track: number, from: number, steps: number): string
+{
+    return JSON.stringify(events.filter(event => event.track === track && event.step >= from && event.step < from + steps).map(({ nudge: _nudge, ...event }) => ({ ...event, step: event.step - from })));
+}
+
+// The song compiles in range and soundly, the same twice, on every machine, its sections in order over every bar.
+function compileProblems(score: Score, recipe: SongRecipe, blocks: SongBlocks): string[]
+{
+    const found = [...outOfRange(score), ...instrumentProblems(score)];
+    if (JSON.stringify(compileSong(recipe, blocks)) !== JSON.stringify(score)) {found.push("compiles differently the second time");}
+    let bar = 0;
+    for (const section of score.sections ?? [])
+    {
+        if (section.bar !== bar || section.bars < 1) {found.push(`section ${section.name} starts at bar ${String(section.bar + 1)}, wants ${String(bar + 1)}`);}
+        bar += section.bars;
+    }
+    if (bar !== score.bars) {found.push(`its sections cover ${String(bar)} bars of ${String(score.bars)}`);}
+    compileScore(score);
+    for (const machine of machines)
+    {
+        const played = onMachine(score, machine.id);
+        found.push(...[...outOfRange(played), ...instrumentProblems(played)].map(problem => `on ${machine.id}: ${problem}`));
+        if (played.sections !== score.sections) {found.push(`on ${machine.id}: loses its sections`);}
+    }
+    return found;
+}
+
+// The link reads back, and links that aren't song links are refused.
+function linkProblems(score: Score, recipe: SongRecipe): string[]
+{
+    const found: string[] = [];
+    const link = encodeSong(recipe);
+    if (score.id !== link) {found.push(`its id ${score.id} is not its link ${link}`);}
+    if (JSON.stringify(decodeSong(link)) !== JSON.stringify(recipe)) {found.push(`link ${link} reads back as ${JSON.stringify(decodeSong(link))}`);}
+    if (JSON.stringify(compileSong(decodeSong(link), songBlocks)) !== JSON.stringify(score)) {found.push(`link ${link} compiles to another song`);}
+    const bad = ["1.stest-pop.ftest-song.kcM.t112", "a.stest-pop.kcM.t112", "a.stest-pop.ftest-song.t112", "a.stest-pop.ftest-song.kcM", "a.stest-pop.ftest-song.kcM.t112.x1", "a.stest-pop.ftest-song.kcM.t112.t96", "a.sTest.ftest-song.kcM.t112", "a.stest-pop.ftest-song.khM.t112", "a.stest-pop.ftest-song.kcM.t0"];
+    for (const text of bad)
+    {
+        try
+        {
+            decodeSong(text);
+            found.push(`link "${text}" is read, wants refused`);
+        }
+        catch
+        {
+            // Refused, as it should be.
+        }
+    }
+    return found;
+}
+
+// The test song's last chorus is its first a whole step up: the lead exactly, every other pitched track by pitch class.
+function keyChangeProblems(score: Score): string[]
+{
+    const found: string[] = [];
+    const [first, last] = (score.sections ?? []).filter(section => section.name === "chorus");
+    if (!first || !last || first.bars !== last.bars) {return ["the test song wants two choruses of one length"];}
+    const { events } = compileScore(score);
+    const steps = first.bars * score.stepsPerBar;
+    score.tracks.forEach((track, index) =>
+    {
+        if (!("line" in track)) {return;}
+        const a = JSON.parse(window(events, index, first.bar * score.stepsPerBar, steps)) as NoteEvent[];
+        const b = JSON.parse(window(events, index, last.bar * score.stepsPerBar, steps)) as NoteEvent[];
+        const moved = (event: NoteEvent): number[] => event.notes.map(note => index === 0 ? note + 2 : (note + 2) % 12);
+        const own = (event: NoteEvent): number[] => event.notes.map(note => index === 0 ? note : note % 12);
+        const same = a.length === b.length && a.every((event, i) => JSON.stringify([...moved(event)].sort()) === JSON.stringify([...own(b[i] ?? event)].sort()) && event.step === b[i]?.step);
+        if (!same) {found.push(`${track.name}: the last chorus is not the first a whole step up`);}
+    });
+    return found;
+}
+
+// The half-time choruses play the style's half-time drums, every other section its own.
+function feelProblems(score: Score): string[]
+{
+    const found: string[] = [];
+    const style = songBlocks.styles.find(entry => entry.id === testSongRecipe.style);
+    const form = songBlocks.forms.find(entry => entry.id === testSongRecipe.form);
+    if (!style || !form) {return ["no test style or form"];}
+    score.tracks.forEach(track =>
+    {
+        if (!("drum" in track)) {return;}
+        const part = style.tracks.find(entry => entry.name === track.name);
+        const half = style.feels?.half?.[track.name];
+        (score.sections ?? []).forEach((section, s) =>
+        {
+            const feel = form.sections[s]?.feel;
+            const wanted = feel === "half" && half && "drum" in half ? half.drum : part && "drum" in part ? part.drum : [];
+            const played = track.drum.slice(section.bar, section.bar + section.bars);
+            if (played.some((bar, b) => bar !== wanted[b % wanted.length])) {found.push(`${track.name} in ${section.name} (bar ${String(section.bar + 1)}) doesn't play its ${feel ?? "own"} feel`);}
+        });
+    });
+    return found;
+}
+
+// The loudest section is the last chorus; every section on its own compiles in range to the song's own notes in its bars, with no glide into its first note.
+function sectionProblems(score: Score): string[]
+{
+    const found: string[] = [];
+    const loudest = loudestSection(score);
+    const sections = score.sections ?? [];
+    if (loudest !== sections.length - 2 || sections[loudest]?.name !== "chorus") {found.push(`the loudest section is ${String(loudest + 1)} (${sections[loudest]?.name ?? "?"}), wants the last chorus`);}
+    const at = sectionAt(score, 13);
+    if (at?.index !== 4 || at.bar !== 1) {found.push(`bar 14 falls in section ${String((at?.index ?? -2) + 1)} at its bar ${String((at?.bar ?? -2) + 1)}, wants section 5 at bar 2`);}
+    // A glide into the last chorus, which its section on its own drops.
+    const lead = score.tracks[0];
+    const glided: Score = lead && "line" in lead ? { ...score, tracks: [{ ...lead, line: lead.line.split("|").map((bar, b) => b === 12 ? bar.replace(/^(\s*\S+?:\d+)/, "$1~") : bar).join("|") } satisfies LineTrack, ...score.tracks.slice(1)] } : score;
+    const events = compileScore(glided).events;
+    sections.forEach((section, index) =>
+    {
+        const cut = sectionScore(glided, index);
+        const where = `section ${String(index + 1)} (${section.name}) on its own`;
+        if (cut.bars !== section.bars || cut.sections) {found.push(`${where} has ${String(cut.bars)} bars${cut.sections ? " and sections" : ""}`);}
+        found.push(...[...outOfRange(cut), ...instrumentProblems(cut)].map(problem => `${where}: ${problem}`));
+        const own = compileScore(cut).events;
+        cut.tracks.forEach((_, track) =>
+        {
+            const wanted = (JSON.parse(window(events, track, section.bar * score.stepsPerBar, section.bars * score.stepsPerBar)) as NoteEvent[]).map((event, i) =>
+            {
+                if (i > 0) {return event;}
+                const { glide: _glide, ...first } = event;
+                return first;
+            });
+            if (window(own, track, 0, cut.bars * score.stepsPerBar) !== JSON.stringify(wanted)) {found.push(`${where}: track ${String(track + 1)} doesn't play the song's notes`);}
+        });
+    });
+    return found;
+}
+
+// Forms and recipes that don't fit are refused.
+function refusalProblems(): string[]
+{
+    const form = songBlocks.forms[0];
+    if (!form) {return ["no test form"];}
+    const verse = form.sections[1];
+    if (!verse) {return ["the test form has no verse"];}
+    const withSection = (change: Partial<FormSection>): SongBlocks => ({ ...songBlocks, forms: [{ ...form, sections: [{ ...verse, ...change }] }] });
+    const cases: [string, SongRecipe, SongBlocks][] = [
+        ["an energy of 6", testSongRecipe, withSection({ energy: 6 })],
+        ["a key change inside a section", testSongRecipe, withSection({ chords: "I vi +2 IV V" })],
+        ["a key change of 0", testSongRecipe, withSection({ key: 0 })],
+        ["a melody a bar short", testSongRecipe, withSection({ melody: "1:16 | 1:16 | 1:16" })],
+        ["a bar of the melody a step short", testSongRecipe, withSection({ melody: "1:15 | 1:16 | 1:16 | 1:16" })],
+        ["no such section", testSongRecipe, withSection({ name: "middle" as FormSection["name"] })],
+        ["a minor key for a major form", { ...testSongRecipe, key: { tonic: "a", mode: "minor" } }, songBlocks],
+        ["a tempo outside the style's", { ...testSongRecipe, tempo: 200 }, songBlocks],
+        ["no such form", { ...testSongRecipe, form: "none" }, songBlocks],
+        ["a feel naming no track", testSongRecipe, { ...songBlocks, styles: songBlocks.styles.map(style => ({ ...style, feels: { half: { cowbell: { drum: ["9..............."] } } } })) }],
+        ["a feel giving a drum track patterns", testSongRecipe, { ...songBlocks, styles: songBlocks.styles.map(style => ({ ...style, feels: { half: { kick: { patterns: ["R:16"] } } } })) }],
+    ];
+    const found: string[] = [];
+    for (const [what, recipe, blocks] of cases)
+    {
+        try
+        {
+            const score = compileSong(recipe, blocks);
+            compileScore(score);
+            found.push(`a song with ${what} compiles, wants refused`);
+        }
+        catch
+        {
+            // Refused, as it should be.
+        }
+    }
+    return found;
+}
+
+/** Every song check: a line to print and the problems found. */
+export function songCheck(): { line: string; problems: string[] }
+{
+    let score: Score;
+    try
+    {
+        score = compileSong(testSongRecipe, songBlocks);
+    }
+    catch (error)
+    {
+        return { line: "", problems: [`song: the test song does not compile: ${String(error)}`] };
+    }
+    const problems = [
+        ...compileProblems(score, testSongRecipe, songBlocks),
+        ...linkProblems(score, testSongRecipe),
+        ...keyChangeProblems(score),
+        ...feelProblems(score),
+        ...sectionProblems(score),
+        ...refusalProblems(),
+        ...library.filter(tune => tune.sections).map(tune => `library tune ${tune.id} has sections, so it would play once`),
+    ].map(problem => `song: ${problem}`);
+    const sections = score.sections ?? [];
+    return {
+        line: `Test song ${score.id}: ${String(score.bars)} bars in ${String(sections.length)} sections compile in range on each of ${String(machines.length)} machines, the same twice; its link reads back and 9 bad links are refused; the last chorus is the first a whole step up; the half-time choruses play their own drums; the loudest section is the last chorus and every section on its own plays the song's notes; 11 unfit songs are refused`,
+        problems,
+    };
+}

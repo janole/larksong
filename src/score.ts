@@ -365,6 +365,14 @@ export interface Production {
     };
 }
 
+/** One section of a song as its score marks it: its name (e.g. "verse"), its first bar (from 0), its length in bars and its energy, 1 (quiet) to 5 (full). */
+export interface ScoreSection {
+    name: string;
+    bar: number;
+    bars: number;
+    energy: number;
+}
+
 /** A whole tune as data: timing, mix and tracks. */
 export interface Score {
     /** A stable, URL-safe id. */
@@ -391,6 +399,8 @@ export interface Score {
     echo: { steps: number; feedback: number };
     /** Reverbs, stereo delay and bus compression; none by default. */
     production?: Production;
+    /** A song's sections in order, covering every bar: a score with them is a song, which plays once and stops (see song.ts); none for a loop. */
+    sections?: readonly ScoreSection[];
     /** The tune's gain into the master, set so every tune plays at about the same loudness. */
     trim: number;
     tracks: readonly Track[];
