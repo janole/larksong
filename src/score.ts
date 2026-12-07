@@ -105,6 +105,134 @@ export interface HitInstrument {
     decay?: number;
 }
 
+/** A pitch glide at the front of a note: it starts `semitones` above (or below) the note and falls (or rises) to it in `seconds`; a drum's pitch drop. */
+export interface Sweep {
+    semitones: number;
+    seconds: number;
+}
+
+/** One FM operator: a sine at a ratio of the note's frequency with its own envelope. A carrier sounds; a modulator drives the frequency of the operators it names. */
+export interface Operator {
+    /** The frequency as a multiple of the note's, e.g. 1, 0.5 or 3.5. */
+    ratio: number;
+    /** Detune in cents; none by default. */
+    detune?: number;
+    /** A carrier's share of the voice's level, or a modulator's modulation index (peak deviation over its own frequency). */
+    level: number;
+    /** The operators this one modulates, each listed before it; a carrier when left out. */
+    to?: readonly number[];
+    /** Self-feedback, 0 to about 1.5: the sine leans towards a sawtooth; none by default. */
+    feedback?: number;
+    /** Envelope: attack 0.002 s, decay time constant 0.3 s, sustain 1 (of the peak), release 0.1 s by default. */
+    attack?: number;
+    decay?: number;
+    sustain?: number;
+    release?: number;
+}
+
+/** Frequency modulation, as on the DX7 (six operators) and the Genesis's YM2612 (four): two to six operators wired by their `to`. */
+export interface FmInstrument {
+    kind: "fm";
+    level: number;
+    operators: readonly Operator[];
+    /** How much velocity scales the modulation indices, 0 to 1; 0.4 by default. */
+    touch?: number;
+    /** Plays this MIDI note whatever the track says: for drum tracks. */
+    note?: number;
+    sweep?: Sweep;
+}
+
+/** A resonant filter with an envelope on its cutoff. */
+export interface Filter {
+    type: "lowpass" | "bandpass" | "highpass";
+    /** Cutoff in hertz at rest. */
+    cutoff: number;
+    /** Resonance in dB (lowpass, highpass) or as Q (bandpass); 0 by default. */
+    resonance?: number;
+    /** How many octaves the envelope opens the cutoff above rest, at full velocity; none by default. Negative closes it. */
+    amount?: number;
+    /** The cutoff envelope: attack 0.005 s, decay time constant 0.25 s, sustain 0 of the amount by default. */
+    attack?: number;
+    decay?: number;
+    sustain?: number;
+    /** How far the cutoff follows the note, 0 to 1 (1 moves it an octave per octave from middle C); 0 by default. */
+    track?: number;
+}
+
+/** A slow sweep of a pulse wave's width: the duty swings by `depth` either way at `rate` hertz. */
+export interface WidthSweep {
+    depth: number;
+    rate: number;
+}
+
+/** A subtractive synth voice, after the Juno-106: sawtooth, pulse and a sub-octave square mixed into a resonant filter. */
+export interface AnalogInstrument {
+    kind: "analog";
+    level: number;
+    /** The mixer: each source's level; none of a source left out. */
+    saw?: number;
+    pulse?: number;
+    /** A square an octave down. */
+    sub?: number;
+    /** The pulse's duty, 0.5 by default, and its sweep; none by default. */
+    duty?: number;
+    pwm?: WidthSweep;
+    /** A second set of oscillators this many cents up, the first going as far down; one set by default. */
+    detune?: number;
+    filter: Filter;
+    /** Two filter stages in series for a 24 dB slope instead of 12; false by default. */
+    steep?: boolean;
+    /** Soft clipping after the filter, 0 to 1, for some grit; none by default. */
+    drive?: number;
+    /** Envelope: attack 0.005 s, decay time constant 0.3 s, sustain 1, release 0.15 s by default. */
+    attack?: number;
+    decay?: number;
+    sustain?: number;
+    release?: number;
+}
+
+/** The SID's waveforms. Noise is pitched: the note sets how fast it changes. */
+export type SidWave = "triangle" | "saw" | "pulse" | "noise";
+
+/** The Commodore 64's SID voice: one waveform through an ADSR, with ring modulation or hard sync against a second oscillator, the multimode filter, and chords as fast arpeggios. */
+export interface SidInstrument {
+    kind: "sid";
+    level: number;
+    wave: SidWave;
+    /** The pulse's duty, 0.5 by default, and its sweep; none by default. */
+    duty?: number;
+    pwm?: WidthSweep;
+    /** Ring modulation by a sine at this ratio of the note; none by default. */
+    ring?: number;
+    /** Hard sync: the waveform restarts every period of the note while running at this ratio of it (above 1); none by default. Not with noise or a width sweep. */
+    sync?: number;
+    /** The filter; none by default. */
+    filter?: Filter;
+    /** Plays a chord as an arpeggio, this many notes a second (50 is one per PAL frame); chords sound together by default. */
+    arpeggio?: number;
+    /** Vibrato depth in cents, coming in after 0.25 s; none by default. */
+    vibrato?: number;
+    /** A burst of noise on the front, this many seconds long: the C64's drum trick; none by default. */
+    click?: number;
+    /** Plays this MIDI note whatever the track says: for drum tracks. */
+    note?: number;
+    sweep?: Sweep;
+    /** Envelope: attack 0.002 s, decay time constant 0.2 s, sustain 0.7, release 0.05 s by default. */
+    attack?: number;
+    decay?: number;
+    sustain?: number;
+    release?: number;
+}
+
+/** A chorus on a track: a copy delayed by `delay` seconds, swinging by `depth` seconds either way at `rate` hertz, in opposite phase on the left and the right, after the Juno-106's. */
+export interface Chorus {
+    rate: number;
+    delay: number;
+    depth: number;
+    /** The delayed copies' level against the dry signal's 1. */
+    mix: number;
+}
+
 /** An instrument, named by its kind with its settings. */
 export type Instrument =
     | PulseInstrument
@@ -115,7 +243,10 @@ export type Instrument =
     | PadInstrument
     | SubInstrument
     | ThumpInstrument
-    | HitInstrument;
+    | HitInstrument
+    | FmInstrument
+    | AnalogInstrument
+    | SidInstrument;
 
 interface TrackBase {
     name: string;
@@ -127,6 +258,8 @@ interface TrackBase {
     echo?: number;
     /** The share of its length a note sounds for; 0.9 by default. */
     gate?: number;
+    /** A chorus before the pan; none by default. */
+    chorus?: Chorus;
 }
 
 /** A pitched track: bars in the notation of notation.ts, split by "|"; fewer bars than the score repeat. */

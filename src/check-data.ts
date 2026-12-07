@@ -1,17 +1,19 @@
 // The checks that need no audio, run in Node by `pnpm run test` (part of `ok` and `qa`) in a few
-// seconds: every library tune and recipe compiles with its notes in range, no trim file names a
-// tune or style that isn't there, every reference recipe survives its link and reproduces
+// seconds: every library tune, machine-voice audition and recipe compiles with its notes in range
+// and its instruments wired soundly, no trim file names a tune, style or voice that isn't there,
+// every reference recipe survives its link and reproduces
 // the library tune it was written from, every pairing of style and progression compiles (with a
 // stand-in melody and with generated ones), the melody generator's rules hold over many seeds, the
 // workshop's dice keep what is locked and always make a recipe that compiles, and the verdict
 // export reads back as written. Levels need a render, a manual step: see renderCheck in check.ts.
 
 import { blocks, references } from "./blocks/index.ts";
-import { differences, guideMelody, keyVariants, outOfRange, pairings } from "./check.ts";
+import { differences, guideMelody, instrumentProblems, keyVariants, outOfRange, pairings } from "./check.ts";
 import type { Chord, Meter, Mode } from "./harmony.ts";
 import { meters, modes } from "./harmony.ts";
 import { library } from "./library/index.ts";
 import libraryTrims from "./library/trims.json" with { type: "json" };
+import { auditions, auditionTrimIds } from "./machines/auditions.ts";
 import type { ComposedMelody, MelodyNote } from "./melody.ts";
 import { chordAt, chordTones, composeMelody, densities, forms, generateMelody, parseCell, strongSteps } from "./melody.ts";
 import { sequence } from "./random.ts";
@@ -335,12 +337,34 @@ function trimProblems(): { failures: string[]; unlevelled: string[] }
 {
     const tuneIds = library.map(score => score.id);
     const styleIds = blocks.styles.map(style => style.id);
+    const voiceIds = auditions.map(score => score.id);
     const failures = [
         ...Object.keys(libraryTrims).filter(id => !tuneIds.includes(id)).map(id => `${id}: trim for a tune not in the library; remove it from src/library/trims.json`),
         ...Object.keys(blocks.trims).filter(id => !styleIds.includes(id)).map(id => `style ${id}: trim for a style that doesn't exist; remove it from src/blocks/trims.json`),
+        ...auditionTrimIds.filter(id => !voiceIds.includes(id)).map(id => `voice ${id}: trim for a machine voice that has no audition; remove it from src/machines/trims.json`),
     ];
-    const unlevelled = [...tuneIds.filter(id => !(id in libraryTrims)), ...styleIds.filter(id => !(id in blocks.trims)).map(id => `style ${id}`)];
+    const unlevelled = [
+        ...tuneIds.filter(id => !(id in libraryTrims)),
+        ...styleIds.filter(id => !(id in blocks.trims)).map(id => `style ${id}`),
+        ...voiceIds.filter(id => !auditionTrimIds.includes(id)).map(id => `voice ${id}`),
+    ];
     return { failures, unlevelled };
+}
+
+// What is wrong with the written scores, the library's and the machine voices' auditions: a note out of range, unsound instrument settings, a bar that doesn't add up.
+function writtenProblems(): string[]
+{
+    return [...library, ...auditions].flatMap(score =>
+    {
+        try
+        {
+            return [...outOfRange(score), ...instrumentProblems(score)].map(problem => `${score.id}: ${problem}`);
+        }
+        catch (error)
+        {
+            return [`${score.id} does not compile: ${String(error)}`];
+        }
+    });
 }
 
 /** Rolls `count` recipes from the last one with a random set of parts rolled each time, and lists what is wrong: a recipe that doesn't compile in range or survive its link, a kept part that changed (unless it had to: a tempo outside the new style's range, a written melody that no longer fits), or a part rolled alone that came back the same. */
@@ -397,7 +421,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     const trims = trimProblems();
     const failures: string[] = [...trims.failures, ...ratingProblems(), ...frozenProblems(), ...cellProblems(), ...accompanimentProblems()];
     failures.push(...blocks.styles.filter(style => !references.some(reference => reference.recipe.style === style.id)).map(style => `style ${style.id} has no reference recipe`));
-    for (const score of library) {failures.push(...outOfRange(score).map(problem => `${score.id}: ${problem}`));}
+    failures.push(...writtenProblems());
     for (const { recipe, reproduces, differs } of references)
     {
         for (const [index, variant] of keyVariants(recipe).entries()) {failures.push(...recipeProblems(variant, index === 0 && reproduces !== undefined ? { id: reproduces, differs } : null));}
@@ -435,7 +459,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     if (melodies.melodies !== wanted) {failures.push(`melody: ${String(melodies.melodies)} melodies came out, wanted ${String(wanted)}`);}
     const lines = [
         ...trims.unlevelled.length > 0 ? [`Not levelled yet, playing at trim 1: ${trims.unlevelled.join(", ")} (run await larksong.level() in the page to level them)`] : [],
-        `${String(library.length)} library tunes and ${String(references.length * 3)} reference recipes compile, in range`,
+        `${String(library.length)} library tunes, ${String(auditions.length)} machine-voice auditions and ${String(references.length * 3)} reference recipes compile, in range`,
         `${String(all.length)} pairings with a stand-in melody (${String(accompanied)} with every accompaniment variant in A and in B) and ${String(seeded.recipes)} with a generated one compile, in range`,
         `${String(rolls)} workshop rolls keep their locks and compile, in range`,
         `${String(frozenLeads.length)} rated generator-1 links play as they did; every style has at least 8 rhythm cells per density`,

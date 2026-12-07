@@ -5,8 +5,8 @@
 
 import { compileScore } from "./notation.ts";
 import { sequence } from "./random.ts";
-import type { Score } from "./score.ts";
-import { type Voice, voice } from "./voices.ts";
+import type { Chorus, Score } from "./score.ts";
+import { type ChordVoice, voice } from "./voices.ts";
 
 const lookAhead = 1.5;
 const tickMs = 100;
@@ -67,6 +67,23 @@ function roomBuffer(sampleRate: number, seconds: number): AudioBuffer
     return buffer;
 }
 
+// A chorus from `from` into `to`: on each side a copy through a delay swung by one triangle, in
+// opposite phase left and right. Returns the triangle, which runs until stopped.
+function chorus(context: BaseAudioContext, settings: Chorus, from: AudioNode, to: AudioNode, start: number): OscillatorNode
+{
+    const merger = new ChannelMergerNode(context, { numberOfInputs: 2 });
+    merger.connect(to);
+    const swing = new OscillatorNode(context, { type: "triangle", frequency: settings.rate });
+    for (const [channel, sign] of [[0, 1], [1, -1]] as const)
+    {
+        const delay = new DelayNode(context, { delayTime: settings.delay, maxDelayTime: 0.05 });
+        swing.connect(new GainNode(context, { gain: sign * settings.depth })).connect(delay.delayTime);
+        from.connect(delay).connect(new GainNode(context, { gain: settings.mix })).connect(merger, 0, channel);
+    }
+    swing.start(start);
+    return swing;
+}
+
 /** Starts a score on a context into `destination` with its first step at audio time `start`; nothing sounds until `schedule` is called. */
 export function startScore(context: BaseAudioContext, score: Score, destination: AudioNode, start: number): Playing
 {
@@ -85,15 +102,19 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
     delay.connect(dark);
     dark.connect(gain(score.echo.feedback, delay));
     dark.connect(bus);
+    const swings: OscillatorNode[] = [];
     const inputs = score.tracks.map(track =>
     {
         const input = new GainNode(context, { gain: 1 });
-        input.connect(new StereoPannerNode(context, { pan: track.pan ?? 0 })).connect(bus);
+        const panner = new StereoPannerNode(context, { pan: track.pan ?? 0 });
+        panner.connect(bus);
+        input.connect(panner);
+        if (track.chorus) {swings.push(chorus(context, track.chorus, input, panner, start));}
         if (track.room) {input.connect(gain(track.room, room));}
         if (track.echo) {input.connect(gain(track.echo, delay));}
         return input;
     });
-    const voices: Voice[] = score.tracks.map(track => voice(track.instrument));
+    const voices: ChordVoice[] = score.tracks.map(track => voice(track.instrument));
     // A little velocity spread, the same on every run.
     const human = sequence(99);
     let index = 0;
@@ -116,7 +137,7 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
                 if (!track || !play || !input) {return;}
                 const seconds = (stepOffset(score, k + event.length) - stepOffset(score, k)) * (track.gate ?? 0.9);
                 const velocity = event.velocity * (0.9 + 0.2 * human());
-                for (const note of event.notes) {play(context, input, time, note, seconds, velocity);}
+                play(context, input, time, event.notes, seconds, velocity);
                 if (++index === events.length)
                 {
                     index = 0;
@@ -127,6 +148,7 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
         stop()
         {
             for (const input of inputs) {input.gain.setTargetAtTime(0, context.currentTime, 0.04);}
+            for (const swing of swings) {swing.stop(context.currentTime + tailSeconds);}
             setTimeout(() => { bus.disconnect(); }, tailSeconds * 1000);
         },
     };

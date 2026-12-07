@@ -8,6 +8,7 @@
 import { blocks } from "./blocks/index.ts";
 import { inspect, level, levelStyleTrims, levelTrim, renderCheck, targetRms } from "./check.ts";
 import { library } from "./library/index.ts";
+import { auditions } from "./machines/auditions.ts";
 import { Player } from "./player.ts";
 import type { Rating, Verdict } from "./ratings.ts";
 import { formatRatings, loadRatings, oneLine, parseRatings, saveRatings, verdicts } from "./ratings.ts";
@@ -713,11 +714,20 @@ renderTunes();
 fromHash();
 frame();
 
+/** Plays a machine voice's audition by id, from the console; the panel shows it like a tune. */
+function audition(id: string): void
+{
+    const score = auditions.find(entry => entry.id === id);
+    if (!score) {throw new Error(`No audition "${id}"; try one of ${auditions.map(entry => entry.id).join(", ")}`);}
+    player.play(score);
+    update();
+}
+
 declare global
 {
     interface Window {
         /** For checks only. */
-        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; renderCheck: typeof renderCheck; levelStyleTrims: typeof levelStyleTrims; level: typeof level; blocks: typeof blocks; compile: typeof compile; decodeRecipe: typeof decodeRecipe; encodeRecipe: typeof encodeRecipe; rollRecipe: typeof rollRecipe };
+        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; renderCheck: typeof renderCheck; levelStyleTrims: typeof levelStyleTrims; level: typeof level; blocks: typeof blocks; compile: typeof compile; decodeRecipe: typeof decodeRecipe; encodeRecipe: typeof encodeRecipe; rollRecipe: typeof rollRecipe; auditions: typeof auditions; audition: typeof audition };
     }
 }
-window.larksong = { library, measure, player, inspect, levelTrim, targetRms, renderCheck, levelStyleTrims, level, blocks, compile, decodeRecipe, encodeRecipe, rollRecipe };
+window.larksong = { library, measure, player, inspect, levelTrim, targetRms, renderCheck, levelStyleTrims, level, blocks, compile, decodeRecipe, encodeRecipe, rollRecipe, auditions, audition };
