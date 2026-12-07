@@ -28,6 +28,10 @@
                 </div>
                 <div class="now-side">
                     <p id="now-bar" class="bar-count"></p>
+                    <label class="machine-pick">
+                        <span>Machine</span>
+                        <select id="machine" title="Machine ([ and ] or , and . step)"></select>
+                    </label>
                     <label class="volume">
                         <span>Volume</span>
                         <input id="volume" type="range" min="0" max="1.5" step="0.01" value="1">
@@ -87,6 +91,7 @@
             <span><kbd>R</kbd> remark</span>
             <span><kbd>U</kbd> unrated first</span>
             <span><kbd>E</kbd> export or import</span>
+            <span><kbd>[</kbd> <kbd>]</kbd> or <kbd>,</kbd> <kbd>.</kbd> machine</span>
             <span><kbd>W</kbd> workshop</span>
         </footer>
         </section>
@@ -139,7 +144,10 @@
                             <div class="cs-transport" role="group" aria-label="Transport">
                                 <button type="button" class="cs-key cs-tkey" id="ws-play" aria-label="Play" aria-pressed="false" title="Play or stop (Space)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></button>
                             </div>
-                            <span class="cs-dial-mount" aria-hidden="true"></span>
+                            <div class="cs-machine">
+                                <span class="cs-dial-mount"><span id="ws-dial" class="cs-dial" role="slider" tabindex="0" aria-label="Machine" aria-describedby="ws-machine-name" title="Machine: drag round it, tap it, or [ and ] (or , and .)"></span></span>
+                                <span class="cs-machine-text"><span class="cs-silk">Machine</span><b id="ws-machine-name" class="cs-machine-name">Original</b></span>
+                            </div>
                         </div>
                     </div>
 
@@ -205,6 +213,7 @@
                 <span><kbd>Y</kbd> <kbd>M</kbd> <kbd>D</kbd> keep, maybe, drop</span>
                 <span><kbd>R</kbd> remark</span>
                 <span><kbd>E</kbd> export or import</span>
+                <span><kbd>[</kbd> <kbd>]</kbd> or <kbd>,</kbd> <kbd>.</kbd> machine</span>
                 <span><kbd>W</kbd> library</span>
             </footer>
         </section>

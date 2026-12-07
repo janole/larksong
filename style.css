@@ -61,6 +61,8 @@ h2 { margin: 0; font: 400 30px/1.1 var(--serif); }
 .bar-count { margin: 0; font-variant-numeric: tabular-nums; color: var(--lark); font-size: 14px; min-height: 1.5em; }
 .volume { display: flex; align-items: center; gap: 10px; color: var(--mist); font-size: 13px; }
 .volume input { width: 120px; accent-color: var(--lark); }
+.machine-pick { display: flex; align-items: center; gap: 10px; color: var(--mist); font-size: 13px; }
+.machine-pick select { width: 120px; font: inherit; color: var(--paper); background: var(--dusk-raised); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
 
 /* The roll of the tune in the panel: the bar now sounding lit, the playhead a thin line. */
 .roll { position: relative; height: 92px; margin-top: 16px; border-radius: 6px; background: rgba(0, 0, 0, 0.22); overflow: hidden; }
@@ -529,7 +531,7 @@ body.console .verdicts-dialog { color-scheme: dark; }
 @container (max-width: 13rem) {
     .cs-marks { grid-template-columns: 1fr; }
     .cs-listening { flex-direction: column; align-items: stretch; }
-    .cs-listening .cs-dial-mount { align-self: center; }
+    .cs-listening .cs-machine { align-self: center; }
 }
 
 /* The specimen: the system's parts laid out for checking, on one face. */

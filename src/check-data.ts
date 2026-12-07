@@ -14,10 +14,13 @@ import type { Chord, Meter, Mode } from "./harmony.ts";
 import { degreeOffset, meters, modes } from "./harmony.ts";
 import { library } from "./library/index.ts";
 import libraryTrims from "./library/trims.json" with { type: "json" };
+import { defaultMachine, detentAngle, detentsIn, linkHash, machineFromParams, machineIndex, ratingRef, splitRatingRef, stepMachine } from "./machine-switch.ts";
 import { auditions, auditionTrimIds } from "./machines/auditions.ts";
 import { machines, machineTrims, onMachine } from "./machines/index.ts";
 import type { ComposedMelody, MelodyNote, MotifBars, MotifNote } from "./melody.ts";
 import { chordAt, chordTones, composeMelody, densities, forms, generateMelody, isCrossRelation, parseCell, parseMotif, strongSteps } from "./melody.ts";
+import { compileScore } from "./notation.ts";
+import { barStepAfter, eventCursor, stepOffset } from "./player.ts";
 import { sequence } from "./random.ts";
 import type { Rating } from "./ratings.ts";
 import { formatRatings, parseRatings } from "./ratings.ts";
@@ -582,6 +585,115 @@ function ratingProblems(): string[]
     return found;
 }
 
+// Links name the machine and read it back; old links, and the original, read as before; the dial steps
+// and turns through every machine and stops at the ends; verdicts are kept per tune and machine and
+// export and import that way; and a switch at a bar boundary keeps the tune's timing and resumes it
+// at that bar on every machine, for every library tune and reference recipe.
+function machineSwitchProblems(): string[]
+{
+    const recipeLink = encodeRecipe(references[0]?.recipe ?? (() => { throw new Error("no reference recipe"); })());
+    return [...machineLinkProblems(recipeLink), ...dialProblems(), ...machineRatingProblems(recipeLink), ...switchTimingProblems()];
+}
+
+// A hash's parameters and the machine they name.
+function readHash(hash: string): { params: URLSearchParams; machine: string }
+{
+    const params = new URLSearchParams(hash.slice(1));
+    return { params, machine: machineFromParams(params) };
+}
+
+// Each machine round-trips in tune and recipe links; the original and old links read as before.
+function machineLinkProblems(recipeLink: string): string[]
+{
+    const found: string[] = [];
+    for (const machine of machines)
+    {
+        for (const [kind, ref] of [["tune", library[0]?.id ?? ""], ["recipe", recipeLink]] as const)
+        {
+            const back = readHash(linkHash(kind, ref, machine.id));
+            if (back.machine !== machine.id || back.params.get(kind) !== ref) {found.push(`machine switch: a ${kind} link on ${machine.id} reads back as ${back.params.get(kind) ?? "nothing"} on ${back.machine}`);}
+        }
+    }
+    if (linkHash("tune", "mothlight", defaultMachine) !== "#tune=mothlight" || linkHash("recipe", recipeLink, defaultMachine) !== `#recipe=${recipeLink}`) {found.push("machine switch: a link on the original isn't written as links were before");}
+    if (readHash("#tune=mothlight").machine !== defaultMachine || readHash("#tune=mothlight&machine=nope").machine !== defaultMachine) {found.push("machine switch: an old link or an unknown machine doesn't open on the original");}
+    return found;
+}
+
+// The dial starts on the original, turns back to each detent, and steps through every machine, stopping at the ends.
+function dialProblems(): string[]
+{
+    const found: string[] = [];
+    if (machines[0]?.id !== defaultMachine) {found.push("machine switch: the original isn't the dial's first machine");}
+    for (const machine of machines)
+    {
+        const index = machineIndex(machine.id);
+        if (detentsIn(detentAngle(index, machines.length) - detentAngle(0, machines.length), machines.length) !== index) {found.push(`machine switch: the dial's detent for ${machine.id} doesn't turn back to it`);}
+    }
+    let id = defaultMachine;
+    const visited = [id];
+    for (let step = 1; step < machines.length + 2; step++)
+    {
+        id = stepMachine(id, 1);
+        visited.push(id);
+    }
+    if (visited.at(-1) !== machines.at(-1)?.id || new Set(visited).size !== machines.length || stepMachine(defaultMachine, -1) !== defaultMachine) {found.push(`machine switch: the dial doesn't step through every machine and stop at the ends (${visited.join(", ")})`);}
+    return found;
+}
+
+// Verdicts are kept per tune and machine, under the id the tune has on the machine, and export and import that way.
+function machineRatingProblems(recipeLink: string): string[]
+{
+    const found: string[] = [];
+    if (ratingRef("mothlight", defaultMachine) !== "mothlight") {found.push("machine switch: a verdict on the original isn't kept under the tune's own id");}
+    for (const machine of machines)
+    {
+        const ref = ratingRef(recipeLink, machine.id);
+        const split = splitRatingRef(ref);
+        if (split.ref !== recipeLink || split.machine !== machine.id || /\s/.test(ref)) {found.push(`machine switch: the verdict reference ${ref} doesn't name ${machine.id}`);}
+        const score = library[0];
+        if (score && onMachine(score, machine.id).id !== ratingRef(score.id, machine.id)) {found.push(`machine switch: ${score.id} on ${machine.id} has an id that isn't its verdict reference`);}
+    }
+    const ratings = new Map<string, Rating>([[ratingRef("mothlight", defaultMachine), { verdict: "keep", remark: "" }], [ratingRef("mothlight", "dx7"), { verdict: "drop", remark: "too glassy" }], [ratingRef(recipeLink, "juno"), { verdict: "maybe", remark: "" }]]);
+    const back = parseRatings(formatRatings(ratings, library.map(entry => entry.id), "2026-01-01"));
+    if (JSON.stringify([...back.ratings].sort()) !== JSON.stringify([...ratings].sort()) || back.rejected.length > 0) {found.push("machine switch: verdicts per tune and machine don't export and import as written");}
+    return found;
+}
+
+// A switch lands on the next bar after a few audio times and resumes the score's events from there.
+function switchStepProblems(score: Score): string[]
+{
+    const found: string[] = [];
+    const { events, loopSteps } = compileScore(score);
+    const steps = events.map(event => event.step);
+    for (const time of [0.05, 2.3, loopSteps * score.stepSeconds * 1.5 + 0.01])
+    {
+        const k = barStepAfter(score, 0, time);
+        if (k % score.stepsPerBar !== 0 || stepOffset(score, k) < time || (k > 0 && stepOffset(score, k - score.stepsPerBar) >= time)) {found.push(`machine switch: ${score.id} at ${String(time)} s switches at step ${String(k)}, not the next bar`);}
+        const { index, loop } = eventCursor(steps, loopSteps, k);
+        const first = loop * loopSteps + (steps[index] ?? 0);
+        const before = index > 0 ? loop * loopSteps + (steps[index - 1] ?? 0) : (loop - 1) * loopSteps + (steps.at(-1) ?? 0);
+        if (first < k || before >= k) {found.push(`machine switch: ${score.id} resumed at step ${String(k)} starts at step ${String(first)}`);}
+    }
+    return found;
+}
+
+// Every library tune and reference recipe switches at the next bar, and no machine changes its timing, which would make a switch jump.
+function switchTimingProblems(): string[]
+{
+    const found: string[] = [];
+    for (const score of [...library, ...references.map(reference => compile(reference.recipe, blocks))])
+    {
+        found.push(...switchStepProblems(score));
+        const changed = machines.filter(machine =>
+        {
+            const played = onMachine(score, machine.id);
+            return played.stepsPerBar !== score.stepsPerBar || played.stepSeconds !== score.stepSeconds || played.bars !== score.bars || played.swing !== score.swing;
+        });
+        found.push(...changed.map(machine => `machine switch: ${score.id} on ${machine.id} changes the tune's timing, so a switch would jump`));
+    }
+    return found;
+}
+
 // Seeds per motif, style in its meter and progression.
 const motifSeeds = 2;
 
@@ -591,7 +703,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     const trims = trimProblems();
     const failures: string[] = [...trims.failures, ...ratingProblems(), ...frozenProblems(), ...cellProblems(), ...accompanimentProblems()];
     failures.push(...blocks.styles.filter(style => !references.some(reference => reference.recipe.style === style.id)).map(style => `style ${style.id} has no reference recipe`));
-    failures.push(...writtenProblems(), ...machineProblems(), ...motifProblems());
+    failures.push(...writtenProblems(), ...machineProblems(), ...machineSwitchProblems(), ...motifProblems());
     for (const { recipe, reproduces, differs } of references)
     {
         for (const [index, variant] of keyVariants(recipe).entries()) {failures.push(...recipeProblems(variant, index === 0 && reproduces !== undefined ? { id: reproduces, differs } : null));}
@@ -636,6 +748,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         `${String(library.length)} library tunes, ${String(auditions.length)} machine-voice auditions and ${String(references.length * 3)} reference recipes compile, in range`,
         `${String(all.length)} pairings with a stand-in melody (${String(accompanied)} with every accompaniment variant in A and in B) and ${String(seeded.recipes)} with a generated one compile, in range`,
         `On each of ${String(machines.length - 1)} machines (${machines.filter(machine => machine.id !== "original").map(machine => machine.name).join(", ")}), every library tune, reference recipe and accompanied pairing compiles in range`,
+        `Machine switch: links name each of ${String(machines.length)} machines and read back (old links open on the original), the dial steps through them, verdicts keep per tune and machine, and every library tune and reference recipe changes machine at the next bar with its timing kept`,
         `${String(rolls)} workshop rolls keep their locks and compile, in range`,
         `${String(frozenLeads.length)} rated links by generators 1 and 2 play as they did; every style has at least 8 rhythm cells per density`,
         `${String(melodies.melodies)} melodies by generator ${String(currentGenerator)}: every strong beat a chord tone, no clash with a chord, no cross relation, every leap turned back by step; widest move ${String(melodies.widestMove)} semitones, widest span ${String(melodies.widestSpan)}, fewest steps ${(melodies.fewestSteps * 100).toFixed(0)} % of moves`,

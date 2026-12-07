@@ -11,6 +11,8 @@ import { compactQuery, wireCompact } from "./compact.ts";
 import { ConsoleScreen } from "./console-screen.ts";
 import { wireDeck } from "./deck.ts";
 import { library } from "./library/index.ts";
+import { MachineDial } from "./machine-dial.ts";
+import { defaultMachine, linkHash, machineFromParams, ratingRef, splitRatingRef, stepMachine } from "./machine-switch.ts";
 import { auditions } from "./machines/auditions.ts";
 import { machines, onMachine } from "./machines/index.ts";
 import { Player } from "./player.ts";
@@ -82,6 +84,9 @@ const ui = {
     entryText: element("#entry-text", HTMLTextAreaElement),
     entryStatus: element("#entry-status", HTMLElement),
     copyEntry: element("#copy-entry", HTMLButtonElement),
+    machine: element("#machine", HTMLSelectElement),
+    dial: element("#ws-dial", HTMLElement),
+    machineName: element("#ws-machine-name", HTMLElement),
 };
 const viewButtons = [...document.querySelectorAll<HTMLButtonElement>(".view")];
 // The library's panel and the workshop's console each have verdict keys, a remark and a volume, kept in step.
@@ -125,12 +130,78 @@ wireCompact(matchMedia(compactQuery), [
 {
     if (!compact && deck.dataset.panel === "more") {chooseDeckPanel("style");}
 });
+// The machine every tune plays on, chosen with the Workshop's dial or the Library's list, and named in links.
+let machine = defaultMachine;
+const dial = new MachineDial(ui.dial, ui.machineName, id => { setMachine(id); });
+for (const entry of machines) {ui.machine.add(new Option(entry.name, entry.id));}
+// Each tune on each machine is made once, so the page can tell the one playing by identity.
+const onMachines = new WeakMap<Score, Map<string, Score>>();
 const screen = new ConsoleScreen(element("#ws-roll", HTMLCanvasElement), element("#ws-counter", HTMLCanvasElement), element("#ws-frame", HTMLElement));
 
-/** The tune in hand: the one playing, else the one selected in the view on screen. */
+/** The tune in hand, as written: the one playing, else the one selected in the view on screen. */
 function inHand(): Score | null
 {
-    return player.score ?? (view === "workshop" ? workshopScore : selected);
+    return player.source ?? (view === "workshop" ? workshopScore : selected);
+}
+
+/** A tune as the chosen machine plays it. */
+function sounding(score: Score): Score
+{
+    let byMachine = onMachines.get(score);
+    if (!byMachine)
+    {
+        byMachine = new Map();
+        onMachines.set(score, byMachine);
+    }
+    let played = byMachine.get(machine);
+    if (!played)
+    {
+        played = onMachine(score, machine);
+        byMachine.set(machine, played);
+    }
+    return played;
+}
+
+/** The reference a tune's verdict is kept under on the chosen machine. */
+function refOf(score: Score): string
+{
+    return ratingRef(score.id, machine);
+}
+
+/** Plays a tune on the chosen machine, from the start. */
+function startTune(score: Score): void
+{
+    player.play(sounding(score), score);
+}
+
+// Takes the machine: the dial and the list follow, and a tune playing changes over at its next bar (silent when stopped). False when it was the machine already.
+function applyMachine(id: string): boolean
+{
+    if (id === machine) {return false;}
+    machine = id;
+    showMachine();
+    const source = player.source;
+    if (source && (library.includes(source) || source === workshopScore)) {player.switchTo(sounding(source), source);}
+    shownInPanel = null;
+    if (unratedFirst) {renderTunes();}
+    return true;
+}
+
+/** Chooses the machine, with the tune on screen and the machine in the URL. */
+function setMachine(id: string): void
+{
+    if (!applyMachine(id)) {return;}
+    const shown = view === "workshop" ? workshopScore : selected;
+    const hash = shown ? linkHash(view === "workshop" ? "recipe" : "tune", shown.id, machine) : "";
+    if (hash && location.hash !== hash) {history.replaceState(null, "", hash);}
+    update();
+}
+
+// The dial and the Library's list show the chosen machine.
+function showMachine(): void
+{
+    dial.show(machine);
+    ui.machine.value = machine;
 }
 
 /** One pass of a tune, as m:ss. */
@@ -182,7 +253,7 @@ function visible(): Score[]
         .filter(score =>
             (styleFilter === null || score.style === styleFilter)
             && (!query || `${score.name} ${score.style} ${score.key} ${score.meter}`.toLowerCase().includes(query)))
-        .sort((a, b) => (unratedFirst ? Number(ratings.has(a.id)) - Number(ratings.has(b.id)) : 0)
+        .sort((a, b) => (unratedFirst ? Number(ratings.has(refOf(a))) - Number(ratings.has(refOf(b))) : 0)
             || styles.indexOf(a.style) - styles.indexOf(b.style));
 }
 
@@ -257,22 +328,23 @@ function select(score: Score): void
 {
     if (selected !== score) {rows.get(score)?.scrollIntoView({ block: "nearest" });}
     selected = score;
-    if (location.hash !== `#tune=${score.id}`) {history.replaceState(null, "", `#tune=${score.id}`);}
+    const hash = linkHash("tune", score.id, machine);
+    if (location.hash !== hash) {history.replaceState(null, "", hash);}
     update();
 }
 
 function play(score: Score): void
 {
     select(score);
-    player.play(score);
+    startTune(score);
     update();
 }
 
 /** Plays a tune, or stops it when it is the one playing. */
 function toggle(score: Score): void
 {
-    if (player.score === score) {player.stop();}
-    else if (score === workshopScore) {player.play(score);}
+    if (player.source === score) {player.stop();}
+    else if (score === workshopScore) {startTune(score);}
     else {play(score);}
     update();
 }
@@ -282,12 +354,13 @@ function update(): void
     const playing = player.score;
     for (const [score, row] of rows)
     {
-        row.classList.toggle("on", score === playing);
+        row.classList.toggle("on", score === player.source);
         row.classList.toggle("selected", score === selected);
-        row.querySelector("button")?.setAttribute("aria-label", `${score === playing ? "Stop" : "Play"} ${score.name}`);
-        showRating(row, ratings.get(score.id));
+        row.querySelector("button")?.setAttribute("aria-label", `${score === player.source ? "Stop" : "Play"} ${score.name}`);
+        showRating(row, ratings.get(refOf(score)));
     }
-    const shown = inHand();
+    const tune = inHand();
+    const shown = tune ? sounding(tune) : null;
     if (shown && shown !== shownInPanel && view === "library")
     {
         ui.roll.hidden = false;
@@ -306,7 +379,7 @@ function update(): void
         document.title = `${shown.name} · Larksong`;
     }
     if (view === "workshop") {showConsole(shown, playing);}
-    showPanelRating(shown);
+    showPanelRating(tune);
     showEntryButton();
     if (!playing) {ui.bar.textContent = shown ? `${String(shown.bars)} bars, ${length(shown)}` : "";}
 }
@@ -342,7 +415,7 @@ function showMeters(peaks: readonly number[]): void
 // A workshop tune exports as a library entry once it is kept.
 function showEntryButton(): void
 {
-    const kept = workshopScore !== null && ratings.get(workshopScore.id)?.verdict === "keep";
+    const kept = workshopScore !== null && ratings.get(refOf(workshopScore))?.verdict === "keep";
     ui.openEntry.disabled = !kept;
     ui.openEntry.title = kept ? "This tune as a library file" : "Keep this tune (Y) to export it as a library entry";
 }
@@ -351,7 +424,7 @@ function showEntryButton(): void
 function showPanelRating(shown: Score | null): void
 {
     ui.rate.hidden = shown === null;
-    const rating = shown ? ratings.get(shown.id) : undefined;
+    const rating = shown ? ratings.get(refOf(shown)) : undefined;
     for (const button of verdictButtons)
     {
         button.setAttribute("aria-pressed", String(button.dataset.verdict === rating?.verdict));
@@ -385,9 +458,10 @@ function rate(verdict: Verdict): void
 {
     const score = inHand();
     if (!score) {return;}
-    const rating = ratings.get(score.id);
-    if (rating?.verdict === verdict) {ratings.delete(score.id);}
-    else {ratings.set(score.id, { verdict, remark: rating?.remark ?? "" });}
+    const ref = refOf(score);
+    const rating = ratings.get(ref);
+    if (rating?.verdict === verdict) {ratings.delete(ref);}
+    else {ratings.set(ref, { verdict, remark: rating?.remark ?? "" });}
     store();
     if (unratedFirst) {renderTunes();}
     update();
@@ -396,9 +470,9 @@ function rate(verdict: Verdict): void
 function setRemark(remark: HTMLInputElement): void
 {
     const score = inHand();
-    const rating = score ? ratings.get(score.id) : undefined;
+    const rating = score ? ratings.get(refOf(score)) : undefined;
     if (!score || !rating) {return;}
-    ratings.set(score.id, { ...rating, remark: oneLine(remark.value) });
+    ratings.set(refOf(score), { ...rating, remark: oneLine(remark.value) });
     store();
     update();
 }
@@ -436,7 +510,7 @@ function importVerdicts(): void
     for (const [ref, rating] of read) {ratings.set(ref, rating);}
     store();
     renderTunes();
-    const unknown = [...read.keys()].filter(ref => !library.some(score => score.id === ref)).length;
+    const unknown = [...read.keys()].filter(ref => !library.some(score => score.id === splitRatingRef(ref).ref)).length;
     const parts = [`Imported ${String(read.size)} verdicts.`];
     if (unknown) {parts.push(`${String(unknown)} name no library tune and are kept as they are.`);}
     if (rejected.length) {parts.push(`Skipped ${String(rejected.length)} lines that aren't a verdict, tune and remark: ${rejected.slice(0, 3).join(" | ")}`);}
@@ -446,7 +520,7 @@ function importVerdicts(): void
 // True while a workshop tune plays.
 function workshopPlaying(): boolean
 {
-    return player.score !== null && !library.includes(player.score);
+    return player.source !== null && !library.includes(player.source);
 }
 
 /** Takes the recipe the workshop's controls hold: compiles it, puts its link in the URL, and plays it when a workshop tune was playing. */
@@ -465,8 +539,9 @@ function setRecipe(recipe: Recipe): void
     workshopScore = score;
     ui.workshopStatus.textContent = "";
     ui.recipeLink.textContent = score.id;
-    if (view === "workshop" && location.hash !== `#recipe=${score.id}`) {history.replaceState(null, "", `#recipe=${score.id}`);}
-    if (workshopPlaying()) {player.play(score);}
+    const hash = linkHash("recipe", score.id, machine);
+    if (view === "workshop" && location.hash !== hash) {history.replaceState(null, "", hash);}
+    if (workshopPlaying()) {startTune(score);}
     update();
 }
 
@@ -494,7 +569,7 @@ function recipeFromLink(link: string): void
     view = "workshop";
     workshop.show(recipe);
     setView("workshop");
-    if (playing && !workshopPlaying() && workshopScore) {player.play(workshopScore);}
+    if (playing && !workshopPlaying() && workshopScore) {startTune(workshopScore);}
 }
 
 /** Shows the library or the workshop, with its tune in the URL; the workshop rolls a tune on its first visit. */
@@ -503,7 +578,7 @@ function setView(next: "library" | "workshop"): void
     view = next;
     showView();
     const shown = next === "workshop" ? workshopScore : selected;
-    const hash = shown ? `#${next === "workshop" ? "recipe" : "tune"}=${shown.id}` : "";
+    const hash = shown ? linkHash(next === "workshop" ? "recipe" : "tune", shown.id, machine) : "";
     if (location.hash !== hash) {history.replaceState(null, "", hash || `${location.pathname}${location.search}`);}
     shownInPanel = null;
     update();
@@ -528,7 +603,7 @@ async function copyText(text: string, fallback: HTMLElement): Promise<string>
 async function copyLink(): Promise<void>
 {
     if (!workshopScore) {return;}
-    const link = `${location.href.split("#")[0] ?? ""}#recipe=${workshopScore.id}`;
+    const link = `${location.href.split("#")[0] ?? ""}${linkHash("recipe", workshopScore.id, machine)}`;
     const done = await copyText(link, ui.recipeLink);
     ui.workshopStatus.textContent = done === "Copied." ? "Copied a link that opens this tune." : done;
 }
@@ -637,6 +712,7 @@ function fromHash(): void
         update();
     }
     const params = new URLSearchParams(location.hash.slice(1));
+    if (applyMachine(machineFromParams(params))) {update();}
     const link = params.get("recipe");
     if (link !== null)
     {
@@ -683,6 +759,7 @@ ui.rollAll.addEventListener("click", () => { workshop.rollTune(); });
 ui.copyLink.addEventListener("click", () => { void copyLink(); });
 ui.openEntry.addEventListener("click", openEntry);
 ui.entryName.addEventListener("input", showEntry);
+ui.machine.addEventListener("change", () => { setMachine(ui.machine.value); });
 ui.copyEntry.addEventListener("click", () => { void copyText(ui.entryText.value, ui.entryText).then(done => { ui.entryStatus.textContent = done; }); });
 
 // Keys while the search box has focus: Escape clears it, Down or Enter go to the list.
@@ -737,6 +814,11 @@ const commonKeys: Readonly<Record<string, () => void>> = {
     },
     e: openVerdicts,
     w: () => { setView(view === "library" ? "workshop" : "library"); },
+    "[": () => { setMachine(stepMachine(machine, -1)); },
+    "]": () => { setMachine(stepMachine(machine, 1)); },
+    // The same on a layout where the brackets need Alt (German, for one).
+    ",": () => { setMachine(stepMachine(machine, -1)); },
+    ".": () => { setMachine(stepMachine(machine, 1)); },
 };
 
 const workshopKeys: Readonly<Record<string, () => void>> = {
@@ -817,6 +899,7 @@ function frame(): void
     const score = player.score;
     const progress = player.progress();
     const bar = player.bar();
+    dial.pending(player.pending());
     if (score && progress !== null && bar !== null)
     {
         ui.rollHead.style.left = `${String(progress * 100)}%`;
@@ -833,6 +916,7 @@ function frame(): void
 }
 
 setVolume(storedVolume());
+showMachine();
 renderStyles();
 renderTunes();
 fromHash();
@@ -847,7 +931,7 @@ function audition(id: string): void
     update();
 }
 
-/** Plays a library tune on a machine by their ids, from the console, until the page has a machine switch; the panel shows it like a tune. */
+/** Plays a library tune on a machine by their ids, from the console; the panel shows it like a tune. */
 function onMachineById(tune: string, machine: string): void
 {
     const score = library.find(entry => entry.id === tune);

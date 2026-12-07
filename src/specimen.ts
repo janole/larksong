@@ -7,6 +7,8 @@
 import { blocks } from "./blocks/index.ts";
 import { ConsoleScreen } from "./console-screen.ts";
 import { library } from "./library/index.ts";
+import { detentAngle } from "./machine-switch.ts";
+import { machines } from "./machines/index.ts";
 import { styleIcon } from "./style-icons.ts";
 import { parts } from "./workshop.ts";
 import { lockIcon, partIcons, partNames } from "./workshop-view.ts";
@@ -185,6 +187,24 @@ function field(label: string, value: string, state?: "disabled" | "focused"): HT
     return labelled(label, box);
 }
 
+// The machine dial as the Workshop draws it, still, pointing at detent `at`.
+function machineDial(at: number): HTMLElement
+{
+    const dial = html("div", "cs-machine");
+    const mount = html("span", "cs-dial-mount");
+    mount.append(...machines.map((_, index) =>
+    {
+        const tick = html("i", index === at ? "cs-dial-tick on" : "cs-dial-tick");
+        tick.style.setProperty("--a", `${String(detentAngle(index, machines.length))}deg`);
+        return tick;
+    }));
+    const knob = html("span", "cs-dial");
+    knob.style.setProperty("--a", `${String(detentAngle(at, machines.length))}deg`);
+    mount.append(knob);
+    dial.append(mount, html("span", "cs-machine-text", `<span class="cs-silk">Machine</span><b class="cs-machine-name">${machines[at]?.name ?? ""}</b>`));
+    return dial;
+}
+
 function fittings(): HTMLElement
 {
     const panel = section("Lamps, faders, fields and glass");
@@ -193,6 +213,7 @@ function fittings(): HTMLElement
         labelled("Lamp off", html("span", "cs-lamp")),
         labelled("Lamp on", html("span", "cs-lamp on")),
         labelled("Dial mount", html("span", "cs-dial-mount")),
+        labelled("Machine dial", machineDial(2)),
     );
     const faders = html("div", "sp-wrap sp-faders");
     faders.append(range(0, "Empty"), range(0.5, "Half"), range(1, "Full"), range(0.3, "Disabled", "disabled"), range(0.6, "Focused", "focused"));
