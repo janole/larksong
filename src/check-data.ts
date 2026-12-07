@@ -17,8 +17,8 @@ import { chordAt, chordTones, composeMelody, densities, forms, generateMelody, p
 import { sequence } from "./random.ts";
 import type { Rating } from "./ratings.ts";
 import { formatRatings, parseRatings } from "./ratings.ts";
-import type { Recipe } from "./recipe.ts";
-import { compile, currentGenerator, decodeRecipe, encodeRecipe, generators, progressionBars } from "./recipe.ts";
+import type { Accompaniment, Recipe, Style } from "./recipe.ts";
+import { accompanimentFor, compile, currentGenerator, decodeRecipe, encodeRecipe, generators, progressionBars } from "./recipe.ts";
 import type { Part } from "./workshop.ts";
 import { fittingMelodies, parts, rollRecipe } from "./workshop.ts";
 
@@ -202,6 +202,48 @@ function cellProblems(): string[]
     }));
 }
 
+// Accompaniments that between them play every variant of a style in both sections: the nth plays each group's nth variant in A (its last, where it has fewer) and the next one in B.
+function coveringAccompaniments(style: Style): Accompaniment[]
+{
+    const groups = style.groups ?? [];
+    const most = Math.max(0, ...groups.map(group => group.variants.length));
+    return Array.from({ length: most + 1 }, (_, n) => ({
+        A: groups.map(group => Math.min(n, group.variants.length)),
+        B: groups.map(group => Math.min((n + 1) % (most + 1), group.variants.length)),
+    }));
+}
+
+// Seeded accompaniment picks over many seeds: every variant of every style comes up in both
+// sections, a written melody and generator 1 play the tracks as written, and a seed picks the same twice.
+function accompanimentProblems(): string[]
+{
+    const found: string[] = [];
+    for (const style of blocks.styles)
+    {
+        const seen = { A: new Set<string>(), B: new Set<string>() };
+        for (let seed = 0; seed < 500; seed++)
+        {
+            const melody = { seed, density: "medium" as const, generator: currentGenerator };
+            const picked = accompanimentFor(style, melody);
+            if (JSON.stringify(picked) !== JSON.stringify(accompanimentFor(style, melody))) {found.push(`style ${style.id}: seed ${String(seed)} picks two accompaniments`);}
+            for (const section of ["A", "B"] as const) {picked[section].forEach((index, g) => seen[section].add(`${String(g)}.${String(index)}`));}
+        }
+        const wanted = (style.groups ?? []).flatMap((group, g) => Array.from({ length: group.variants.length + 1 }, (_, index) => `${String(g)}.${String(index)}`));
+        for (const section of ["A", "B"] as const)
+        {
+            const missing = wanted.filter(entry => !seen[section].has(entry));
+            if (missing.length > 0) {found.push(`style ${style.id}: no seed picks ${missing.join(", ")} (group.variant) in ${section}`);}
+        }
+        for (const melody of [{ written: "x" }, { seed: 1, density: "medium" as const, generator: 1 as const }])
+        {
+            const picked = accompanimentFor(style, melody);
+            if ([...picked.A, ...picked.B].some(index => index !== 0)) {found.push(`style ${style.id}: ${"written" in melody ? "a written melody" : "generator 1"} does not play the tracks as written`);}
+        }
+        if ((style.groups ?? []).length === 0) {found.push(`style ${style.id} has no accompaniment variants`);}
+    }
+    return found;
+}
+
 // Generator 1's lead, hashed, for links the first listen rated: an old version keeps compiling as it did.
 const frozenLeads: readonly (readonly [string, string])[] = [
     ["1.schiptune.pfalling-leaves.kcm.t134.r1qw5l0t.ds", "1e4235cc"],
@@ -353,7 +395,7 @@ function ratingProblems(): string[]
 export function checkData(seeds: number): { lines: string[]; failures: string[] }
 {
     const trims = trimProblems();
-    const failures: string[] = [...trims.failures, ...ratingProblems(), ...frozenProblems(), ...cellProblems()];
+    const failures: string[] = [...trims.failures, ...ratingProblems(), ...frozenProblems(), ...cellProblems(), ...accompanimentProblems()];
     failures.push(...blocks.styles.filter(style => !references.some(reference => reference.recipe.style === style.id)).map(style => `style ${style.id} has no reference recipe`));
     for (const score of library) {failures.push(...outOfRange(score).map(problem => `${score.id}: ${problem}`));}
     for (const { recipe, reproduces, differs } of references)
@@ -361,6 +403,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         for (const [index, variant] of keyVariants(recipe).entries()) {failures.push(...recipeProblems(variant, index === 0 && reproduces !== undefined ? { id: reproduces, differs } : null));}
     }
     const all = pairings();
+    let accompanied = 0;
     for (const pairing of all)
     {
         const style = blocks.styles.find(entry => entry.id === pairing.style);
@@ -368,13 +411,18 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         const tempo = references.find(entry => entry.recipe.style === pairing.style)?.recipe.tempo;
         if (!style || !progression || tempo === undefined) {continue;}
         const recipe: Recipe = { style: style.id, progression: progression.id, key: { tonic: pairing.tonic, mode: progression.mode }, tempo, melody: { written: "guide" } };
-        try
+        for (const accompaniment of coveringAccompaniments(style))
         {
-            failures.push(...outOfRange(compile(recipe, { ...blocks, melodies: [guideMelody(progression, style.meter)] })).map(problem => `${pairing.style} over ${pairing.progression} in ${pairing.tonic}: ${problem}`));
-        }
-        catch (error)
-        {
-            failures.push(`${pairing.style} over ${pairing.progression} in ${pairing.tonic} does not compile: ${String(error)}`);
+            const where = `${pairing.style} over ${pairing.progression} in ${pairing.tonic} (accompaniment A ${accompaniment.A.join(",")}, B ${accompaniment.B.join(",")})`;
+            accompanied++;
+            try
+            {
+                failures.push(...outOfRange(compile(recipe, { ...blocks, melodies: [guideMelody(progression, style.meter)] }, accompaniment)).map(problem => `${where}: ${problem}`));
+            }
+            catch (error)
+            {
+                failures.push(`${where} does not compile: ${String(error)}`);
+            }
         }
     }
     const rolls = 2000;
@@ -388,7 +436,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     const lines = [
         ...trims.unlevelled.length > 0 ? [`Not levelled yet, playing at trim 1: ${trims.unlevelled.join(", ")} (run await larksong.level() in the page to level them)`] : [],
         `${String(library.length)} library tunes and ${String(references.length * 3)} reference recipes compile, in range`,
-        `${String(all.length)} pairings with a stand-in melody and ${String(seeded.recipes)} with a generated one compile, in range`,
+        `${String(all.length)} pairings with a stand-in melody (${String(accompanied)} with every accompaniment variant in A and in B) and ${String(seeded.recipes)} with a generated one compile, in range`,
         `${String(rolls)} workshop rolls keep their locks and compile, in range`,
         `${String(frozenLeads.length)} rated generator-1 links play as they did; every style has at least 8 rhythm cells per density`,
         `${String(melodies.melodies)} melodies by generator ${String(currentGenerator)}: every strong beat a chord tone, no clash with a chord, every leap turned back by step; widest move ${String(melodies.widestMove)} semitones, widest span ${String(melodies.widestSpan)}, fewest steps ${(melodies.fewestSteps * 100).toFixed(0)} % of moves`,
