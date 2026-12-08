@@ -213,7 +213,7 @@ const songLevelBars = 4;
 const songRounds = 3;
 const songTolerance = 0.01;
 
-/** Levels a song before it plays: the trim that brings the first bars of its loudest section (by energy, normally the last chorus) to the target RMS, rendered offline on their own from the song's own trim (a guess, e.g. the last song's in its style, saves renders), with the section, the bars rendered, the renders and the seconds it took. */
+/** Levels a song as it starts to play: the trim that brings the first bars of its loudest section (by energy, normally the last chorus) to the target RMS, rendered offline on their own from the song's own trim (a guess, e.g. the last song's in its style, saves renders), with the section, the bars rendered, the renders and the seconds it took. */
 export async function levelSong(score: Score): Promise<{ trim: number; section: ScoreSection; bars: number; renders: number; seconds: number }>
 {
     const began = performance.now();
@@ -295,7 +295,7 @@ export async function level(): Promise<{ library: string; blocks: string; machin
 {
     const round = (trim: number): number => Math.round(trim * 10_000) / 10_000;
     const tunes: Record<string, number> = {};
-    // A song kept in the library is levelled before it plays, so it has no trim.
+    // A song kept in the library is levelled as it plays, so it has no trim.
     const loops = library.filter(score => !score.sections);
     for (const score of loops) {tunes[score.id] = round(await levelTrim(score));}
     const styles = Object.fromEntries(Object.entries(await levelStyleTrims()).map(([id, trim]) => [id, round(trim)]));
@@ -419,7 +419,7 @@ export async function renderCheck(options: { pairings?: boolean } = {}): Promise
         console.log(line);
         failures.push(...problems.map(problem => `${report.id}: ${problem}`));
     };
-    // A song kept in the library is levelled before it plays, so it is judged by no trim here.
+    // A song kept in the library is levelled as it plays, so it is judged by no trim here.
     for (const score of library.filter(entry => !entry.sections))
     {
         const report = await inspect(score);

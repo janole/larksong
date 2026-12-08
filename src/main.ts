@@ -3,7 +3,7 @@
 // (`#tune=<id>`), and a verdict per tune (keep, maybe or drop, with a remark) that exports as
 // text. The workshop beside it puts a recipe together by hand or by dice, plays it at its style's
 // trim, and keeps it in the URL (`#recipe=<link>`). Switched to songs, it rolls, locks and edits a
-// song recipe the same way and keeps it in the URL (`#song=<link>`), levelled before it plays; songs
+// song recipe the same way and keeps it in the URL (`#song=<link>`), levelled as it starts to play; songs
 // are rated by their link and kept as library entries like tunes. A `window.larksong` handle lets
 // checks render, inspect and level tunes and recipes.
 
@@ -130,17 +130,19 @@ let unratedFirst = false;
 let view: "library" | "workshop" = "library";
 // The workshop's tune, compiled at its style's trim.
 let workshopScore: Score | null = null;
-// What the workshop makes, and its song, compiled at trim 1 (it is levelled before it plays).
+// What the workshop makes, and its song, compiled at trim 1 (it is levelled as it plays).
 let mode: "tune" | "song" = "tune";
 let songScore: Score | null = null;
-// The song waiting for its levelling before it plays; each song's trim on each machine once levelled,
-// and its levelling, under way or done. Levellings run one at a time, each starting from the trim
-// last levelled in the song's style on that machine, and the workshop's song is levelled ahead,
-// while nothing plays, so Play seldom waits.
-let levelling: Score | null = null;
+// Each song's trim on each machine once levelled, and its levelling, under way or done. A song
+// starts at once, at the trim last levelled in its style on that machine (or a cautious guess), and
+// glides to its own trim when its levelling is done. Levellings run one at a time, each starting
+// from that same trim, and the workshop's song is levelled ahead, while nothing plays.
 const songTrims = new WeakMap<Score, number>();
 const songLevels = new WeakMap<Score, Promise<number>>();
 const styleTrims = new Map<string, number>();
+// The trim a song starts at before it is levelled: the one last levelled in its style on the chosen
+// machine, or else a little under any tune's, so a song is never loud before its levelling is done.
+const songTrimGuess = 0.35;
 let levelQueue: Promise<unknown> = Promise.resolve();
 let levelsUnderWay = 0;
 const workshop = new WorkshopControls(blocks, setRecipe);
@@ -212,10 +214,10 @@ function refOf(score: Score): string
     return ratingRef(score.id, machine);
 }
 
-/** Plays a tune on the chosen machine, from the start; a song is levelled first. */
+/** Plays a tune on the chosen machine, from the start; a song is levelled while it plays. */
 function startTune(score: Score): void
 {
-    if (score.sections) {void startSong(score);}
+    if (score.sections) {startSong(score);}
     else {player.play(sounding(score), score);}
 }
 
@@ -226,7 +228,7 @@ function levelPlayed(played: Score): Promise<number>
     if (known) {return known;}
     const style = `${played.style}@${machine}`;
     levelsUnderWay++;
-    const promise = levelQueue.then(() => levelSong({ ...played, trim: styleTrims.get(style) ?? played.trim })).then(levelled =>
+    const promise = levelQueue.then(() => levelSong({ ...played, trim: styleTrims.get(style) ?? songTrimGuess })).then(levelled =>
     {
         songTrims.set(played, levelled.trim);
         styleTrims.set(style, levelled.trim);
@@ -252,32 +254,26 @@ function levelAhead(): void
     if (!songLevels.has(played)) {levelPlayed(played).catch(() => undefined);}
 }
 
-// Levels a song on the chosen machine by its loudest section (once per song and machine), then plays it from the start, unless something else was asked for meanwhile.
-async function startSong(score: Score): Promise<void>
+// Levels a song as the chosen machine plays it in the background, and glides it to the measured trim if it is still the one playing.
+function levelWhilePlaying(score: Score, played: Score): void
+{
+    if (songTrims.has(played)) {return;}
+    levelPlayed(played).then(trim =>
+    {
+        if (player.source === score && player.score?.id === played.id) {player.retrim(trim);}
+    }).catch((error: unknown) =>
+    {
+        ui.workshopStatus.textContent = `The song couldn't be levelled: ${String(error)}`;
+    });
+}
+
+// Plays a song on the chosen machine from the start, at once: at its levelled trim once it has one, else at a guess while it is levelled.
+function startSong(score: Score): void
 {
     const played = sounding(score);
-    let trim = songTrims.get(played);
-    levelling = score;
-    if (trim === undefined)
-    {
-        ui.workshopStatus.textContent = "Levelling the song's loudest section…";
-        update();
-        try
-        {
-            trim = await levelPlayed(played);
-        }
-        catch (error)
-        {
-            if (levelling === score) {levelling = null;}
-            ui.workshopStatus.textContent = `The song couldn't be levelled: ${String(error)}`;
-            return;
-        }
-        ui.workshopStatus.textContent = "";
-    }
-    if (levelling !== score || sounding(score) !== played) {return;}
-    levelling = null;
+    const trim = songTrims.get(played) ?? styleTrims.get(`${played.style}@${machine}`) ?? songTrimGuess;
     player.play({ ...played, trim }, score);
-    update();
+    levelWhilePlaying(score, played);
 }
 
 // Takes the machine: the dial and the list follow, and a tune playing changes over at its next bar (silent when stopped). False when it was the machine already.
@@ -289,9 +285,10 @@ function applyMachine(id: string): boolean
     const source = player.source;
     if (source?.sections)
     {
-        // A song keeps the trim it was levelled at until it is levelled on this machine, at its next play.
+        // A song keeps the trim it plays at until it is levelled on this machine, in the background.
         const played = sounding(source);
-        player.switchTo({ ...played, trim: songTrims.get(played) ?? player.score?.trim ?? 1 }, source);
+        player.switchTo({ ...played, trim: songTrims.get(played) ?? player.score?.trim ?? songTrimGuess }, source);
+        levelWhilePlaying(source, played);
     }
     else if (source && (library.includes(source) || source === workshopScore)) {player.switchTo(sounding(source), source);}
     shownInPanel = null;
@@ -455,7 +452,6 @@ function play(score: Score): void
 function toggle(score: Score): void
 {
     if (player.source === score) {player.stop();}
-    else if (levelling === score) {levelling = null;}
     else if (score === workshopScore || score === songScore) {startTune(score);}
     else {play(score);}
     update();
@@ -656,7 +652,7 @@ function setRecipe(recipe: Recipe): void
     update();
 }
 
-/** Takes the song recipe the song controls hold: compiles it, puts its link in the URL, and plays it (levelled first) when a workshop tune or song was playing. */
+/** Takes the song recipe the song controls hold: compiles it, puts its link in the URL, and plays it when a workshop tune or song was playing. */
 function setSong(recipe: SongRecipe): void
 {
     let score: Score;
@@ -671,7 +667,7 @@ function setSong(recipe: SongRecipe): void
     }
     songScore = score;
     ui.workshopStatus.textContent = "";
-    if (mode === "song") {takeWorkshopTune(workshopPlaying() || (levelling !== null && levelling !== score));}
+    if (mode === "song") {takeWorkshopTune(workshopPlaying());}
     update();
 }
 
@@ -701,7 +697,7 @@ function showMode(next: "tune" | "song"): void
 function setMode(next: "tune" | "song"): void
 {
     if (next === mode) {return;}
-    const playing = workshopPlaying() || levelling !== null;
+    const playing = workshopPlaying();
     showMode(next);
     ui.workshopStatus.textContent = "";
     if (!rollFirst()) {takeWorkshopTune(playing);}
@@ -773,7 +769,7 @@ function songFromLink(link: string): void
     showMode("song");
     songControls.show(recipe);
     setView("workshop");
-    if (playing && songScore && player.source !== songScore && levelling !== songScore) {startTune(songScore);}
+    if (playing && songScore && player.source !== songScore) {startTune(songScore);}
     update();
 }
 
@@ -838,8 +834,8 @@ function openEntry(): void
     ui.entryName.value = tune.name;
     ui.entryStatus.textContent = "";
     ui.entryKind.textContent = mode;
-    // A song needs no trim: it is levelled on its loudest section before it plays.
-    if (mode === "song") {ui.entryLevel.textContent = "and play it: as a song it is levelled on its loudest section before it plays, so it needs no trim";}
+    // A song needs no trim: it is levelled on its loudest section as it starts to play.
+    if (mode === "song") {ui.entryLevel.textContent = "and play it: as a song it is levelled on its loudest section as it starts to play, so it needs no trim";}
     else {ui.entryLevel.innerHTML = tuneLevelling;}
     showEntry();
     ui.entryDialog.showModal();
@@ -1017,7 +1013,6 @@ function playOrStop(): void
 
 function stop(): void
 {
-    levelling = null;
     player.stop();
     update();
 }

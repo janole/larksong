@@ -487,7 +487,7 @@ function recipeProblems(recipe: Recipe, reproduces: { id: string; differs?: Read
 // tune or style without one plays at trim 1 until someone levels it in the page, and is only listed.
 function trimProblems(): { failures: string[]; unlevelled: string[] }
 {
-    // A song kept in the library is levelled before it plays and has no trim.
+    // A song kept in the library is levelled as it plays and has no trim.
     const tuneIds = library.filter(score => !score.sections).map(score => score.id);
     const styleIds = blocks.styles.map(style => style.id);
     const voiceIds = auditions.map(score => score.id);
