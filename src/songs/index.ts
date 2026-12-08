@@ -139,6 +139,9 @@ export const songBlocks: SongBlocks = {
     hooks,
 };
 
+/** The song styles the workshop offers and rolls: the synth-pop ones (a test style's link still opens there). */
+export const workshopSongStyles: readonly string[] = [aorShuffle.id, nightDrive.id, tvThriller.id];
+
 /** Each synth-pop style's reference song, the first songs to hear: a written form and progressions, the melody from a seed. */
 export const referenceSongs: readonly SongRecipe[] = [aorReference, nightDriveReference, thrillerReference];
 

@@ -95,14 +95,14 @@
             <span><kbd>W</kbd> workshop</span>
         </footer>
         </section>
-        <section id="workshop" class="ls80" aria-label="Workshop" hidden>
+        <section id="workshop" class="ls80" aria-label="Workshop" data-mode="tune" hidden>
             <div class="cs-shadow"><div class="cs-cast" aria-hidden="true"></div><div class="cs"><div class="cs-face">
                 <header class="cs-top">
                     <span class="cs-stripes" aria-hidden="true"><i></i><i></i><i></i></span>
                     <span class="cs-name">Larksong</span>
                     <span class="cs-vents" aria-hidden="true"></span>
                     <span class="cs-badge" aria-hidden="true">LS-80</span>
-                    <div class="cs-sub"><span>Tune workshop</span></div>
+                    <div class="cs-sub"><span id="ws-sub">Tune workshop</span></div>
                 </header>
 
                 <div class="cs-main">
@@ -134,6 +134,10 @@
                                     <button type="button" class="view" data-view="workshop" aria-pressed="true" title="Workshop (W switches)">Workshop</button>
                                     <button type="button" class="view" data-view="library" aria-pressed="false" title="Library (W switches)">Library</button>
                                 </nav>
+                                <nav class="cs-tabs" aria-label="Workshop makes">
+                                    <button type="button" class="ws-mode" data-mode="tune" aria-pressed="true" title="Make tunes (S switches)">Tune</button>
+                                    <button type="button" class="ws-mode" data-mode="song" aria-pressed="false" title="Make songs (S switches)">Song</button>
+                                </nav>
                                 <span class="cs-lamp-play" id="ws-state" aria-hidden="true"></span>
                                 <canvas id="ws-counter" class="cs-counter" aria-hidden="true"></canvas>
                             </div>
@@ -154,7 +158,7 @@
                     <div class="cs-right cs-slot">
                         <div class="cs-rollrow">
                             <span class="cs-lamp" id="ws-lamp" aria-hidden="true"></span>
-                            <button id="roll-all" class="cs-key cs-go" type="button" title="Roll every part that isn't locked (X)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 1 7.9 5.3l1.6-.9-.6 5.6-5-2.5 1.8-1A6 6 0 0 0 6.6 9.3L4.3 8.2A8.5 8.5 0 0 1 12 3.5zM12 20.5a8.5 8.5 0 0 1-7.9-5.3l-1.6.9.6-5.6 5 2.5-1.8 1a6 6 0 0 0 11.1.7l2.3 1.1A8.5 8.5 0 0 1 12 20.5z"/></svg>Roll all <kbd>X</kbd></button>
+                            <button id="roll-all" class="cs-key cs-go" type="button" title="Roll every part that isn't locked, of the tune or the song (X)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 1 7.9 5.3l1.6-.9-.6 5.6-5-2.5 1.8-1A6 6 0 0 0 6.6 9.3L4.3 8.2A8.5 8.5 0 0 1 12 3.5zM12 20.5a8.5 8.5 0 0 1-7.9-5.3l-1.6.9.6-5.6 5 2.5-1.8 1a6 6 0 0 0 11.1.7l2.3 1.1A8.5 8.5 0 0 1 12 20.5z"/></svg>Roll all <kbd>X</kbd></button>
                         </div>
                         <div class="cs-bank cs-marks" role="group" aria-label="Verdict on this tune">
                             <button type="button" class="cs-key" data-verdict="keep" aria-pressed="false" title="Keep (Y)"><span class="cs-led"></span>Keep</button>
@@ -173,13 +177,13 @@
                         <button type="button" class="cs-key cs-deck-key cs-deck-more" role="radio" aria-checked="false" aria-controls="ws-panel-more" data-panel="more" tabindex="-1" title="Show the recipe, volume, remark, verdict export and shortcuts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg><span>More</span></button>
                     </div>
                     <div class="cs-panel cs-panel-edit cs-slot" id="ws-panel-edit" role="group" aria-label="Edit">
-                        <div class="cs-bank cs-parts" id="ws-parts" role="group" aria-label="Roll or lock one part"></div>
-                        <div class="cs-bay cs-slot"><div class="cs-fields">
+                        <div class="cs-bank cs-parts cs-tune-only" id="ws-parts" role="group" aria-label="Roll or lock one part"></div>
+                        <div class="cs-bay cs-slot cs-tune-only"><div class="cs-fields">
                             <div class="cs-field cs-select"><label for="ws-melody" class="cs-lab">Melody</label><select id="ws-melody"></select></div>
                             <div class="cs-field"><label for="ws-seed" class="cs-lab">Seed</label><input id="ws-seed" type="text" maxlength="7" spellcheck="false" autocomplete="off"></div>
                             <button type="button" class="cs-key cs-dice" id="ws-seed-roll" aria-label="Roll a new seed" title="Roll a new seed, keeping the density and the motif"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="4"/><g class="h"><circle cx="7.6" cy="7.6" r="1.9"/><circle cx="16.4" cy="7.6" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.6" cy="16.4" r="1.9"/><circle cx="16.4" cy="16.4" r="1.9"/></g></svg></button>
                         </div></div>
-                        <div class="cs-box cs-slot">
+                        <div class="cs-box cs-slot cs-tune-only">
                             <label class="cs-silk" for="ws-progression">Chords</label>
                             <div class="cs-step">
                                 <div class="cs-field cs-select"><select id="ws-progression"></select></div>
@@ -187,11 +191,30 @@
                                 <button type="button" class="cs-key" id="ws-progression-next" aria-label="Next progression"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l11 8-11 8z"/></svg></button>
                             </div>
                         </div>
-                        <div class="cs-sliders cs-slot">
+                        <div class="cs-sliders cs-slot cs-tune-only">
                             <div class="cs-srow"><label class="cs-silk" for="ws-tempo">Tempo</label><input id="ws-tempo" class="cs-range" type="range" step="1"><output for="ws-tempo" id="ws-tempo-out"></output></div>
                             <div class="cs-srow"><label class="cs-silk" for="ws-tonic">Key</label><input id="ws-tonic" class="cs-range" type="range" min="0" max="11" step="1"><output for="ws-tonic" id="ws-tonic-out"></output></div>
                             <div class="cs-srow"><label class="cs-silk" for="ws-density">Density</label><input id="ws-density" class="cs-range" type="range" min="0" max="2" step="1"><output for="ws-density" id="ws-density-out"></output></div>
                             <div class="cs-srow"><label class="cs-silk" for="ws-motif">Motif</label><input id="ws-motif" class="cs-range" type="range" min="0" step="1"><output for="ws-motif" id="ws-motif-out"></output></div>
+                        </div>
+                        <div class="cs-bank cs-parts cs-song-parts cs-song-only" id="ws-song-parts" role="group" aria-label="Roll or lock one part of the song"></div>
+                        <div class="cs-bay cs-slot cs-song-only"><div class="cs-fields cs-song-fields">
+                            <div class="cs-field"><label for="ws-song-seed" class="cs-lab">Melody seed</label><input id="ws-song-seed" type="text" maxlength="7" spellcheck="false" autocomplete="off"></div>
+                            <button type="button" class="cs-key cs-dice" id="ws-song-seed-roll" aria-label="Roll a new melody seed" title="Roll a new melody seed, keeping the hook"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="4"/><g class="h"><circle cx="7.6" cy="7.6" r="1.9"/><circle cx="16.4" cy="7.6" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.6" cy="16.4" r="1.9"/><circle cx="16.4" cy="16.4" r="1.9"/></g></svg></button>
+                            <div class="cs-field"><label for="ws-song-hook" class="cs-lab">Hook seed</label><input id="ws-song-hook" type="text" maxlength="7" spellcheck="false" autocomplete="off"></div>
+                            <button type="button" class="cs-key cs-dice" id="ws-song-hook-roll" aria-label="Roll a new hook seed" title="Roll a new hook seed, keeping the melody seed"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="4"/><g class="h"><circle cx="7.6" cy="7.6" r="1.9"/><circle cx="16.4" cy="7.6" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.6" cy="16.4" r="1.9"/><circle cx="16.4" cy="16.4" r="1.9"/></g></svg></button>
+                        </div></div>
+                        <div class="cs-box cs-slot cs-song-only">
+                            <label class="cs-silk" for="ws-form">Form and progressions</label>
+                            <div class="cs-step">
+                                <div class="cs-field cs-select"><select id="ws-form"></select></div>
+                                <button type="button" class="cs-key" id="ws-form-prev" aria-label="Previous form"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4 6 12l11 8z"/></svg></button>
+                                <button type="button" class="cs-key" id="ws-form-next" aria-label="Next form"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l11 8-11 8z"/></svg></button>
+                            </div>
+                        </div>
+                        <div class="cs-sliders cs-slot cs-song-only">
+                            <div class="cs-srow"><label class="cs-silk" for="ws-song-tempo">Tempo</label><input id="ws-song-tempo" class="cs-range" type="range" step="1"><output for="ws-song-tempo" id="ws-song-tempo-out"></output></div>
+                            <div class="cs-srow"><label class="cs-silk" for="ws-song-tonic">Key</label><input id="ws-song-tonic" class="cs-range" type="range" min="0" max="11" step="1"><output for="ws-song-tonic" id="ws-song-tonic-out"></output></div>
                         </div>
                     </div>
                     <div class="cs-panel cs-panel-more cs-slot" id="ws-panel-more" role="group" aria-label="More">
@@ -201,13 +224,15 @@
                     </div>
                     <div class="cs-panel cs-panel-style cs-slot" id="ws-panel-style">
                         <span class="cs-silk" id="ws-styles-label">Style</span>
-                        <div class="cs-bank cs-styles" id="ws-styles" role="radiogroup" aria-labelledby="ws-styles-label"></div>
+                        <div class="cs-bank cs-styles cs-tune-only" id="ws-styles" role="radiogroup" aria-labelledby="ws-styles-label"></div>
+                        <div class="cs-bank cs-styles cs-song-only" id="ws-song-styles" role="radiogroup" aria-labelledby="ws-styles-label"></div>
                     </div>
                 </div>
             </div></div></div>
             <footer class="keys cs-keys">
-                <span><kbd>X</kbd> roll the tune</span>
-                <span><kbd>1</kbd>–<kbd>5</kbd> roll one part</span>
+                <span><kbd>X</kbd> roll the tune or song</span>
+                <span><kbd>1</kbd>–<kbd>5</kbd> roll one part (a song's <kbd>1</kbd>–<kbd>6</kbd>)</span>
+                <span><kbd>S</kbd> tune or song</span>
                 <span><kbd>Space</kbd> play or stop</span>
                 <span><kbd>C</kbd> copy link</span>
                 <span><kbd>Y</kbd> <kbd>M</kbd> <kbd>D</kbd> keep, maybe, drop</span>
@@ -236,7 +261,7 @@
     <dialog id="entry-dialog" class="verdicts-dialog" aria-labelledby="entry-title">
         <form method="dialog">
             <h2 id="entry-title">Library entry</h2>
-            <p class="facts">This tune as a library file, its notes written out so a later change to the generator leaves it as it was heard. Save it as <code id="entry-path"></code>, add it to <code>src/library/index.ts</code>, and level it with <code>await larksong.level()</code> in the console (it plays at trim 1 until then).</p>
+            <p class="facts">This <span id="entry-kind">tune</span> as a library file, its notes written out so a later change to the generator leaves it as it was heard. Save it as <code id="entry-path"></code>, add it to <code>src/library/index.ts</code>, <span id="entry-level">and level it with <code>await larksong.level()</code> in the console (it plays at trim 1 until then)</span>.</p>
             <label class="entry-name">Name <input id="entry-name" type="text" maxlength="60" spellcheck="false"></label>
             <textarea id="entry-text" rows="14" spellcheck="false" readonly aria-label="Library file"></textarea>
             <p id="entry-status" class="dialog-status" role="status"></p>

@@ -6,7 +6,7 @@
 // stand-in melody and with generated ones), the melody generator's rules hold over many seeds, on
 // every motif too, which must mostly come out as written, the
 // workshop's dice keep what is locked and always make a recipe that compiles, the verdict
-// export reads back as written, and the chords, the note marks and lanes, the production effects, the 1980s voices, the written test song, the rolled songs, the song arrangements and the synth-pop styles with their reference songs hold (see check-chords.ts, check-expression.ts, check-production.ts, check-voices.ts, check-song.ts, check-song-melody.ts, check-arrangement.ts and check-styles.ts). Levels need a render, a manual step: see renderCheck in check.ts.
+// export reads back as written, and the chords, the note marks and lanes, the production effects, the 1980s voices, the written test song, the rolled songs, the song arrangements, the synth-pop styles with their reference songs and the song workshop's dice hold (see check-chords.ts, check-expression.ts, check-production.ts, check-voices.ts, check-song.ts, check-song-melody.ts, check-arrangement.ts, check-styles.ts and check-song-workshop.ts). Levels need a render, a manual step: see renderCheck in check.ts.
 
 import { blocks, references } from "./blocks/index.ts";
 import { differences, guideMelody, instrumentProblems, keyVariants, machineTunes, outOfRange, pairings } from "./check.ts";
@@ -16,6 +16,7 @@ import { expressionCheck } from "./check-expression.ts";
 import { productionCheck } from "./check-production.ts";
 import { songCheck } from "./check-song.ts";
 import { songMelodyCheck } from "./check-song-melody.ts";
+import { songWorkshopCheck } from "./check-song-workshop.ts";
 import { stylesCheck } from "./check-styles.ts";
 import { voicesCheck } from "./check-voices.ts";
 import type { Chord, Meter, Mode } from "./harmony.ts";
@@ -486,7 +487,8 @@ function recipeProblems(recipe: Recipe, reproduces: { id: string; differs?: Read
 // tune or style without one plays at trim 1 until someone levels it in the page, and is only listed.
 function trimProblems(): { failures: string[]; unlevelled: string[] }
 {
-    const tuneIds = library.map(score => score.id);
+    // A song kept in the library is levelled before it plays and has no trim.
+    const tuneIds = library.filter(score => !score.sections).map(score => score.id);
     const styleIds = blocks.styles.map(style => style.id);
     const voiceIds = auditions.map(score => score.id);
     const failures = [
@@ -767,6 +769,8 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     failures.push(...arrangement.problems);
     const styles = stylesCheck();
     failures.push(...styles.problems);
+    const songWorkshop = songWorkshopCheck();
+    failures.push(...songWorkshop.problems);
     const motifs = inspectMotifs(motifSeeds);
     failures.push(...motifs.problems.map(problem => `motif: ${problem}`));
     const byFidelity = [...motifs.fidelity].sort((a, b) => a.notes - b.notes);
@@ -789,6 +793,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         songMelody.line,
         arrangement.line,
         styles.line,
+        songWorkshop.line,
         `${String(blocks.motifs.length)} motifs, ${String(motifs.melodies)} melodies on them (${String(motifSeeds)} seeds per motif, style in its meter and progression) keep the generator's rules; notes of the motif's first bar kept as written (and whole first bars), least faithful first:`,
         `  ${byFidelity.map(entry => `${entry.id} ${(entry.notes * 100).toFixed(0)} % (whole ${(entry.whole * 100).toFixed(0)} %)`).join(", ")}`,
     ];

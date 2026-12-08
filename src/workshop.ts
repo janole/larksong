@@ -105,12 +105,12 @@ function literal(value: unknown, indent: string): string
     throw new Error(`no literal for ${String(value)}`);
 }
 
-/** A rolled tune as a library file (`src/library/<id>.ts`): its score as written, frozen, so a later change to the generator leaves it as it was heard. */
+/** A rolled tune or song as a library file (`src/library/<id>.ts`): its score as written, frozen, so a later change to the generators leaves it as it was heard. */
 export function libraryEntry(score: Score, id: string, name: string): string
 {
     const { trim: _trim, ...written } = score;
     const constant = id.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()).replace(/^(\d)/, "tune$1");
-    const blurb = written.blurb.replace(/^A recipe: /, "Rolled in the workshop: ");
+    const blurb = written.blurb.replace(/^A recipe: /, "Rolled in the workshop: ").replace(/^A song: /, "A song rolled in the workshop: ");
     const body = literal({ ...written, id, name, blurb }, "");
     return [
         "import type { WrittenScore } from \"../score.ts\";",

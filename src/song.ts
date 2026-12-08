@@ -113,13 +113,14 @@ export interface SongForm {
     hook?: string;
 }
 
-/** A song named by its parts. The tempo is whole beats per minute; the seed (0 to 2³² − 1) rolls the melody of a form that writes none. */
+/** A song named by its parts. The tempo is whole beats per minute; the seed (0 to 2³² − 1) rolls the melody of a form that writes none, and the hook seed, if there is one, its hook, so either can change and keep the other. */
 export interface SongRecipe {
     style: string;
     form: string;
     key: Key;
     tempo: number;
     seed?: number;
+    hook?: number;
 }
 
 /** The blocks a song recipe is compiled from: song styles, forms and the hand-written hooks a rolled melody may take. A song has no trim file: it is levelled before it plays (see levelSong in check.ts). */
@@ -457,10 +458,12 @@ export function songMelodies(recipe: SongRecipe, blocks: SongBlocks): { melodies
     {
         if (recipe.seed !== undefined) {throw new Error(`song form ${form.id} writes its melody, so a seed has nothing to roll`);}
         if (form.hook !== undefined) {throw new Error(`song form ${form.id} writes its melody, so it has no hook to roll it on`);}
+        if (recipe.hook !== undefined) {throw new Error(`song form ${form.id} writes its melody, so a hook seed has nothing to roll`);}
         return { melodies: form.sections.map(section => section.melody ?? ""), rolled: null };
     }
     if (written > 0) {throw new Error(`song form ${form.id} writes the melody of ${String(written)} of its ${String(form.sections.length)} sections; write all or none`);}
     if (recipe.seed === undefined) {throw new Error(`song form ${form.id} writes no melody, so it wants a seed`);}
+    if (recipe.hook !== undefined && form.hook !== undefined) {throw new Error(`song form ${form.id} writes its hook, so a hook seed has nothing to roll`);}
     const rolled = composeSongMelody({
         sections: planned.map(({ section, bars, key }) => ({ name: section.name, bars, key })),
         mode: form.mode,
@@ -472,17 +475,19 @@ export function songMelodies(recipe: SongRecipe, blocks: SongBlocks): { melodies
         bends: style.bends ?? false,
         seed: recipe.seed,
         hooks: blocks.hooks,
+        ...recipe.hook === undefined ? {} : { hookSeed: recipe.hook },
         ...form.hook === undefined ? {} : { hook: form.hook },
     });
     return { melodies: rolled.sections.map(bars => melodyText(bars, form.mode)), rolled };
 }
 
 // How a rolled melody was made, in words.
-function rolledWords(seed: number, rolled: SongMelody): string
+function rolledWords(seed: number, hookSeed: number | undefined, rolled: SongMelody): string
 {
     const { from, bars } = rolled.hook;
     const hook = from === "rolled" ? "a rolled hook" : from === "written" ? "the form's hook" : `the hook ${from}`;
-    return ` Its melody is rolled from seed ${seed.toString(36)} by song generator 1, every chorus on ${hook} (${String(bars)} bar${bars === 1 ? "" : "s"}).`;
+    const drawn = hookSeed === undefined ? "" : `, drawn from hook seed ${hookSeed.toString(36)}`;
+    return ` Its melody is rolled from seed ${seed.toString(36)} by song generator 1, every chorus on ${hook} (${String(bars)} bar${bars === 1 ? "" : "s"}${drawn}).`;
 }
 
 /** Compiles a song recipe from the song blocks to one score over the whole song, its sections marked; throws on anything that doesn't fit together. */
@@ -514,12 +519,12 @@ export function compileSong(recipe: SongRecipe, blocks: SongBlocks): Score
     });
     return {
         id: encodeSong(recipe),
-        name: recipe.seed === undefined ? form.name : `${form.name} · seed ${recipe.seed.toString(36)}`,
+        name: recipe.seed === undefined ? form.name : `${form.name} · seed ${recipe.seed.toString(36)}${recipe.hook === undefined ? "" : ` · hook ${recipe.hook.toString(36)}`}`,
         style: style.name,
         key: keyName(recipe.key),
         tempo: recipe.tempo,
         meter: style.meter,
-        blurb: `A song: the ${style.name} style in the ${form.name} form (${formWords(form)}).${rolled && recipe.seed !== undefined ? rolledWords(recipe.seed, rolled) : ""}`,
+        blurb: `A song: the ${style.name} style in the ${form.name} form (${formWords(form)}).${rolled && recipe.seed !== undefined ? rolledWords(recipe.seed, recipe.hook, rolled) : ""}`,
         bars: bar,
         stepsPerBar: meter.bar,
         stepSeconds: 60 / recipe.tempo / meter.beat,
@@ -534,13 +539,14 @@ export function compileSong(recipe: SongRecipe, blocks: SongBlocks): Score
 }
 
 // Song links have a version of their own, a letter, so they never read as loop recipe links;
-// the fields after it are tagged by a letter as in recipe links, a seed as "r" and base 36. Song
+// the fields after it are tagged by a letter as in recipe links, a seed as "r" and a hook seed as
+// "h", both base 36. Song
 // generator 1 has no version field yet: its rules may change until the first song listen.
 const songVersion = "a";
 const idPattern = /^[a-z0-9-]+$/;
 const maxSeed = 0xFF_FF_FF_FF;
 
-/** A song recipe as a short URL-safe string, e.g. "a.stest-pop.ftest-song.kcM.t112", or with a seed, "a.stest-pop.ftest-roll.kcM.t112.r2s8f". */
+/** A song recipe as a short URL-safe string, e.g. "a.stest-pop.ftest-song.kcM.t112", or with a seed and a hook seed, "a.stest-pop.ftest-roll.kcM.t112.r2s8f.h9k". */
 export function encodeSong(recipe: SongRecipe): string
 {
     for (const id of [recipe.style, recipe.form])
@@ -548,9 +554,14 @@ export function encodeSong(recipe: SongRecipe): string
         if (!idPattern.test(id)) {throw new Error(`id "${id}" is not lowercase letters, digits and "-"`);}
     }
     if (!Number.isInteger(recipe.tempo) || recipe.tempo <= 0) {throw new Error(`tempo ${String(recipe.tempo)} is not a whole number of beats`);}
-    if (recipe.seed !== undefined && !(Number.isInteger(recipe.seed) && recipe.seed >= 0 && recipe.seed <= maxSeed)) {throw new Error(`seed ${String(recipe.seed)} is not a whole number from 0 to ${String(maxSeed)}`);}
+    for (const seed of [recipe.seed, recipe.hook])
+    {
+        if (seed !== undefined && !(Number.isInteger(seed) && seed >= 0 && seed <= maxSeed)) {throw new Error(`seed ${String(seed)} is not a whole number from 0 to ${String(maxSeed)}`);}
+    }
+    if (recipe.hook !== undefined && recipe.seed === undefined) {throw new Error("a hook seed wants a melody seed beside it");}
     pitchClass(recipe.key.tonic);
-    return [songVersion, `s${recipe.style}`, `f${recipe.form}`, `k${keyField(recipe.key)}`, `t${String(recipe.tempo)}`, ...recipe.seed === undefined ? [] : [`r${recipe.seed.toString(36)}`]].join(".");
+    const seeds = [...recipe.seed === undefined ? [] : [`r${recipe.seed.toString(36)}`], ...recipe.hook === undefined ? [] : [`h${recipe.hook.toString(36)}`]];
+    return [songVersion, `s${recipe.style}`, `f${recipe.form}`, `k${keyField(recipe.key)}`, `t${String(recipe.tempo)}`, ...seeds].join(".");
 }
 
 // A song link's seed field, base 36, or none; throws on one that isn't a seed.
@@ -561,6 +572,15 @@ function decodeSeed(field: string | undefined): number | undefined
     return Number.parseInt(field, 36);
 }
 
+// A song link's melody and hook seeds, each only if it has one; throws on a hook seed with no melody seed.
+function decodeSeeds(melody: string | undefined, hook: string | undefined): { seed?: number; hook?: number }
+{
+    const seed = decodeSeed(melody);
+    const hookSeed = decodeSeed(hook);
+    if (hookSeed !== undefined && seed === undefined) {throw new Error("a song link's hook seed wants a melody seed beside it");}
+    return { ...seed === undefined ? {} : { seed }, ...hookSeed === undefined ? {} : { hook: hookSeed } };
+}
+
 /** The song recipe a string from `encodeSong` names; throws on a string that isn't one. */
 export function decodeSong(text: string): SongRecipe
 {
@@ -568,14 +588,13 @@ export function decodeSong(text: string): SongRecipe
     if (head !== songVersion) {throw new Error(`song link version "${head ?? ""}" is not ${songVersion}`);}
     const values = new Map(fields.map(field => [field.charAt(0), field.slice(1)]));
     if (values.size !== fields.length) {throw new Error("a song link field appears twice");}
-    if ([...values.keys()].some(tag => !"sfktr".includes(tag) || tag === "")) {throw new Error("a song link has an unknown field");}
+    if ([...values.keys()].some(tag => !"sfktrh".includes(tag) || tag === "")) {throw new Error("a song link has an unknown field");}
     const style = values.get("s") ?? "";
     const form = values.get("f") ?? "";
     const tempo = values.get("t") ?? "";
     if (!idPattern.test(style) || !idPattern.test(form)) {throw new Error("a song link needs a style and a form");}
     if (!/^[1-9]\d*$/.test(tempo)) {throw new Error("a song link needs a tempo");}
-    const seed = decodeSeed(values.get("r"));
-    return { style, form, key: decodeKey(values.get("k") ?? ""), tempo: Number(tempo), ...seed === undefined ? {} : { seed } };
+    return { style, form, key: decodeKey(values.get("k") ?? ""), tempo: Number(tempo), ...decodeSeeds(values.get("r"), values.get("h")) };
 }
 
 /** The section of a song a bar (from 0) falls in, and the bar within it (from 0); null for a loop or a bar outside it. */

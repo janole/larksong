@@ -57,6 +57,8 @@ export interface SongMelodyRequest {
     /** The solo's lead bends into notes, glides and holds with vibrato. */
     bends: boolean;
     seed: number;
+    /** A seed of its own for the hook, so the melody's seed can change around the same hook; none takes the hook from the melody's seed. */
+    hookSeed?: number;
     hooks: readonly SongHook[];
     hook?: string;
 }
@@ -789,13 +791,13 @@ function boundsOf(request: SongMelodyRequest): [number, number]
     return best;
 }
 
-// One attempt at the whole song, or null when a part fits nothing.
-function attempt(request: SongMelodyRequest, random: () => number): SongMelody | null
+// One attempt at the whole song, or null when a part fits nothing; the hook is drawn from `hookRandom`.
+function attempt(request: SongMelodyRequest, random: () => number, hookRandom: () => number): SongMelody | null
 {
     const parts = partsOf(request);
     const song: Song = { request, bounds: boundsOf(request), random, parts, found: request.sections.map(() => null), cells: request.sections.map(() => null) };
     const choruses = parts.filter(part => part.name === "chorus");
-    const hook = chooseHook(song, choruses);
+    const hook = chooseHook(hookRandom === random ? song : { ...song, random: hookRandom }, choruses);
     if (!hook) {return null;}
     const order = [...choruses, ...parts.filter(part => part.name === "pre"), ...parts.filter(part => part.name === "verse"), ...parts.filter(part => !["chorus", "pre", "verse"].includes(part.name))];
     // The verse sits lower on average than the first chorus.
@@ -826,10 +828,15 @@ export function composeSongMelody(request: SongMelodyRequest): SongMelody
     const odd = choruses.find(section => section.bars.length < 4 || section.bars.length % 2 !== 0);
     if (odd) {throw new Error(`a rolled song's chorus wants an even number of bars, four or more, not ${String(odd.bars.length)}`);}
     if (request.hook !== undefined) {parseMotif(request.hook, request.meter);}
+    let laterHooks: (() => number) | undefined;
     const random = sequence(request.seed);
-    for (let start = 0; start < starts; start++)
+    const { hookSeed } = request;
+    // A hook seed gives the same hook on every start, so the melody's seed changes around it; only
+    // if no start fits it do further starts draw the hook on from its seed.
+    for (let start = 0; start < (hookSeed === undefined ? starts : 2 * starts); start++)
     {
-        const melody = attempt(request, random);
+        const hookRandom = hookSeed === undefined ? random : start < starts ? sequence(hookSeed) : (laterHooks ??= sequence(hookSeed));
+        const melody = attempt(request, random, hookRandom);
         if (melody) {return melody;}
     }
     throw new Error(`no song melody fits the rules for seed ${String(request.seed)}`);

@@ -21,7 +21,8 @@ effect, every 1980s voice keeps its declared range on its role, and the
 written test song compiles, its link round-trips and its sections hold, and
 song generator 1 keeps its rules over 200 seeds per song style, every
 song style's arrangement holds over each of its forms in three keys, and
-each synth-pop style's reference song compiles on every machine.
+each synth-pop style's reference song compiles on every machine, and the
+song workshop's dice keep their locks and make songs that compile.
 
 **No browser tests, for now.** Larksong is private and has one listener, so
 nothing in the gate or CI opens a browser, and agents don't start one either:

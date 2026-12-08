@@ -289,7 +289,9 @@ export async function level(): Promise<{ library: string; blocks: string; machin
 {
     const round = (trim: number): number => Math.round(trim * 10_000) / 10_000;
     const tunes: Record<string, number> = {};
-    for (const score of library) {tunes[score.id] = round(await levelTrim(score));}
+    // A song kept in the library is levelled before it plays, so it has no trim.
+    const loops = library.filter(score => !score.sections);
+    for (const score of loops) {tunes[score.id] = round(await levelTrim(score));}
     const styles = Object.fromEntries(Object.entries(await levelStyleTrims()).map(([id, trim]) => [id, round(trim)]));
     const voices: Record<string, number> = {};
     for (const score of auditions) {voices[score.id] = round(await levelTrim(score));}
@@ -298,7 +300,7 @@ export async function level(): Promise<{ library: string; blocks: string; machin
     for (const machine of machines.filter(entry => entry.id !== "original"))
     {
         const trims: Record<string, number> = {};
-        for (const score of library) {trims[score.id] = round(await levelTrim({ ...onMachine(score, machine.id), trim: score.trim }));}
+        for (const score of loops) {trims[score.id] = round(await levelTrim({ ...onMachine(score, machine.id), trim: score.trim }));}
         onMachines[machine.id] = trims;
     }
     const json = (data: unknown): string => `${JSON.stringify(data, null, 4)}\n`;
@@ -411,7 +413,8 @@ export async function renderCheck(options: { pairings?: boolean } = {}): Promise
         console.log(line);
         failures.push(...problems.map(problem => `${report.id}: ${problem}`));
     };
-    for (const score of library)
+    // A song kept in the library is levelled before it plays, so it is judged by no trim here.
+    for (const score of library.filter(entry => !entry.sections))
     {
         const report = await inspect(score);
         record(report, judge(report, peakLimit, true));
@@ -424,7 +427,7 @@ export async function renderCheck(options: { pairings?: boolean } = {}): Promise
             record(report, judge(report, peakLimit, index === 0));
         }
     }
-    for (const score of [...auditions, ...machineTunes()])
+    for (const score of [...auditions, ...machineTunes().filter(entry => !entry.sections)])
     {
         const report = await inspect(score);
         record(report, judge(report, peakLimit, true));
