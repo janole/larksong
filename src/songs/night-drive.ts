@@ -5,11 +5,25 @@
 
 import { cr78, eighties, gatedTomFill, linnDrum, tomGatedSend } from "../eighties.ts";
 import type { RhythmCells } from "../melody.ts";
+import type { Instrument } from "../score.ts";
 import type { SongArrangement, SongForm, SongRecipe, SongStyle } from "../song.ts";
 import type { ShapeSection, SongProgressions } from "./shape.ts";
 import { shapeForm } from "./shape.ts";
 
 const silent = ".".repeat(16);
+
+// A soft cross-stick for the CR-78 verses: the kit's rimshot rings at a pitch with an inharmonic
+// modulator, which on 2 and 4 through a whole song reads as a cowbell, so here a woody click a
+// little lower and quieter, its modulator on the harmonic and dying in a few milliseconds.
+const crossStick: Instrument = {
+    kind: "fm",
+    level: 0.13,
+    note: 74,
+    operators: [
+        { ratio: 1, level: 1, decay: 0.022, sustain: 0, release: 0.015 },
+        { ratio: 1, level: 0.9, to: [0], decay: 0.006, sustain: 0, release: 0.006 },
+    ],
+};
 
 /** Rhythm cells for a slow lead: long notes, breaths and a few short runs into held ones. */
 const cells: RhythmCells = {
@@ -136,7 +150,7 @@ export const nightDrive: SongStyle = {
         { name: "stabs", role: "harmony", instrument: eighties.stabs.instrument, hall: 0.2, pan: 0.25, gate: 0.6, register: [55, 79], voicing: "close", patterns: ["_:8 _:4 V:2 V:2", "_:16"], split: ["_:8 _:4 V:2 V:2", "_:16"] },
         { name: "bass", role: "bass", instrument: eighties.pulseBass.instrument, gate: 0.95, register: [28, 52], patterns: ["B:16"], split: ["B:8 B:8"] },
         { name: "kick", role: "kick", instrument: cr78.kick.instrument, drum: ["9.......9.9....."] },
-        { name: "rim", role: "snare", instrument: cr78.rimshot.instrument, pan: 0.1, hall: 0.15, drum: ["....9.......9..."] },
+        { name: "rim", role: "snare", instrument: crossStick, pan: 0.1, hall: 0.15, drum: ["....9.......9..."] },
         { name: "hat", role: "hat", instrument: cr78.closedHat.instrument, pan: 0.3, drum: ["7.5.7.5.7.5.7.5."] },
         { name: "bigKick", role: "kick", instrument: linnDrum.kick.instrument, gated: 0.3, drum: ["9.......9......."] },
         { name: "bigSnare", role: "snare", instrument: linnDrum.snare.instrument, gated: 0.7, drum: ["....9.......9..."] },
