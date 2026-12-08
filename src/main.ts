@@ -133,9 +133,16 @@ let workshopScore: Score | null = null;
 // What the workshop makes, and its song, compiled at trim 1 (it is levelled before it plays).
 let mode: "tune" | "song" = "tune";
 let songScore: Score | null = null;
-// The song waiting for its levelling before it plays, and each song's trim on each machine once levelled.
+// The song waiting for its levelling before it plays; each song's trim on each machine once levelled,
+// and its levelling, under way or done. Levellings run one at a time, each starting from the trim
+// last levelled in the song's style on that machine, and the workshop's song is levelled ahead,
+// while nothing plays, so Play seldom waits.
 let levelling: Score | null = null;
 const songTrims = new WeakMap<Score, number>();
+const songLevels = new WeakMap<Score, Promise<number>>();
+const styleTrims = new Map<string, number>();
+let levelQueue: Promise<unknown> = Promise.resolve();
+let levelsUnderWay = 0;
 const workshop = new WorkshopControls(blocks, setRecipe);
 const songControls = new SongControls(songBlocks, workshopSongStyles, setSong);
 const deck = element("#ws-deck", HTMLElement);
@@ -212,6 +219,39 @@ function startTune(score: Score): void
     else {player.play(sounding(score), score);}
 }
 
+/** Levels a song as the chosen machine plays it, once: its levelling, under way or done, queued after any other. */
+function levelPlayed(played: Score): Promise<number>
+{
+    const known = songLevels.get(played);
+    if (known) {return known;}
+    const style = `${played.style}@${machine}`;
+    levelsUnderWay++;
+    const promise = levelQueue.then(() => levelSong({ ...played, trim: styleTrims.get(style) ?? played.trim })).then(levelled =>
+    {
+        songTrims.set(played, levelled.trim);
+        styleTrims.set(style, levelled.trim);
+        const { section, bars, renders, seconds } = levelled;
+        console.log(`Levelled ${played.name} on bars ${String(section.bar + 1)} to ${String(section.bar + bars)} of its ${section.name} in ${String(renders)} render${renders === 1 ? "" : "s"}, ${seconds.toFixed(2)} s: trim ${levelled.trim.toFixed(4)}`);
+        return levelled.trim;
+    });
+    songLevels.set(played, promise);
+    // A levelling that failed is tried again at the next play.
+    levelQueue = promise.catch(() => { songLevels.delete(played); }).finally(() =>
+    {
+        levelsUnderWay--;
+        levelAhead();
+    });
+    return promise;
+}
+
+// Levels the workshop's song on the chosen machine in the background, while nothing plays and no other levelling is under way.
+function levelAhead(): void
+{
+    if (view !== "workshop" || mode !== "song" || !songScore || player.score !== null || levelsUnderWay > 0) {return;}
+    const played = sounding(songScore);
+    if (!songLevels.has(played)) {levelPlayed(played).catch(() => undefined);}
+}
+
 // Levels a song on the chosen machine by its loudest section (once per song and machine), then plays it from the start, unless something else was asked for meanwhile.
 async function startSong(score: Score): Promise<void>
 {
@@ -222,10 +262,9 @@ async function startSong(score: Score): Promise<void>
     {
         ui.workshopStatus.textContent = "Levelling the song's loudest section…";
         update();
-        let levelled: Awaited<ReturnType<typeof levelSong>>;
         try
         {
-            levelled = await levelSong(played);
+            trim = await levelPlayed(played);
         }
         catch (error)
         {
@@ -233,9 +272,6 @@ async function startSong(score: Score): Promise<void>
             ui.workshopStatus.textContent = `The song couldn't be levelled: ${String(error)}`;
             return;
         }
-        trim = levelled.trim;
-        songTrims.set(played, trim);
-        console.log(`Levelled ${played.name} on its ${levelled.section.name} (bars ${String(levelled.section.bar + 1)} to ${String(levelled.section.bar + levelled.section.bars)}) in ${levelled.seconds.toFixed(2)} s: trim ${trim.toFixed(4)}`);
         ui.workshopStatus.textContent = "";
     }
     if (levelling !== score || sounding(score) !== played) {return;}
@@ -458,6 +494,7 @@ function update(): void
     showPanelRating(tune);
     showEntryButton();
     if (!playing) {ui.bar.textContent = shown ? `${String(shown.bars)} bars, ${length(shown)}` : "";}
+    levelAhead();
 }
 
 // The console's screen and transport, for the tune in hand.
