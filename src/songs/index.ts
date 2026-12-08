@@ -1,13 +1,16 @@
-// The song blocks: song styles, forms and hooks. For now one test style, one written test form (a
-// few bars per section, so the song compiler, its link, the console and the levelling have a song
-// to work on) and two forms whose melody song generator 1 rolls. The test style arranges its
-// sections by energy, so the test song plays each differently. The synth-pop styles and their
-// reference songs come later.
+// The song blocks: song styles, forms and hooks. The three synth-pop styles (each in a file of its
+// own, with its forms and its reference song), and a test style with one written test form (a few
+// bars per section, so the song compiler, its link, the console and the levelling have a song to
+// work on) and two forms whose melody song generator 1 rolls. The test style arranges its sections
+// by energy, so the test song plays each differently.
 
 import { eighties, gatedTomFill, linnDrum, tomGatedSend } from "../eighties.ts";
 import type { RhythmCells } from "../melody.ts";
 import type { SongArrangement, SongBlocks, SongForm, SongRecipe, SongStyle } from "../song.ts";
+import { aorForms, aorReference, aorShuffle } from "./aor-shuffle.ts";
 import { hooks } from "./hooks.ts";
+import { nightDrive, nightDriveForms, nightDriveReference } from "./night-drive.ts";
+import { thrillerForms, thrillerReference, tvThriller } from "./tv-thriller.ts";
 
 /** The test style's rhythm cells: talky runs with repeated notes and breaths for the verse, held notes for the chorus. */
 const testPopCells: RhythmCells = {
@@ -50,6 +53,7 @@ const testPop: SongStyle = {
     cells: testPopCells,
     tensions: true,
     bends: true,
+    forms: ["test-song", "test-roll", "test-roll-minor"],
     tracks: [
         { name: "pad", role: "pad", instrument: eighties.darkPad.instrument, plate: 0.25, pan: -0.15, gate: 1, register: [48, 67], voicing: "close", patterns: ["V:16"], split: ["V:8 V:8"] },
         { name: "bass", role: "bass", instrument: eighties.pulseBass.instrument, gate: 0.8, register: [28, 52], patterns: ["B:6 B:6 A:4", "B:16"], split: ["B:6 B:2 B:6 A:2", "B:8 B:8"] },
@@ -129,7 +133,14 @@ const testRollMinor: SongForm = {
 };
 
 /** The song blocks. */
-export const songBlocks: SongBlocks = { styles: [testPop], forms: [testSong, testRoll, testRollMinor], hooks };
+export const songBlocks: SongBlocks = {
+    styles: [aorShuffle, nightDrive, tvThriller, testPop],
+    forms: [...aorForms, ...nightDriveForms, ...thrillerForms, testSong, testRoll, testRollMinor],
+    hooks,
+};
+
+/** Each synth-pop style's reference song, the first songs to hear: a written form and progressions, the melody from a seed. */
+export const referenceSongs: readonly SongRecipe[] = [aorReference, nightDriveReference, thrillerReference];
 
 /** The test song's recipe, in C major. */
 export const testSongRecipe: SongRecipe = { style: "test-pop", form: "test-song", key: { tonic: "c", mode: "major" }, tempo: 112 };

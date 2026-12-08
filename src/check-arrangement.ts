@@ -1,4 +1,4 @@
-// The arrangement checks: every song style compiles over every form in range, soundly, on every
+// The arrangement checks: every song style compiles over each of its forms in three keys, in range, soundly, on every
 // machine's roles; in each such song the drums enter at their energy, every fill bar plays the
 // style's fill, the crash falls on every chorus downbeat, the answers keep out of the lead's way and
 // a held ending holds; the test song plays each section of another energy or feel differently; a
@@ -19,8 +19,9 @@ import type { SongArrangement, SongBlocks, SongRecipe, SongStyle } from "./song.
 import { compileSong, fillBars } from "./song.ts";
 import { songBlocks, testSongRecipe } from "./songs/index.ts";
 
-// Seeds a rolled form is arranged over, per style.
+// Seeds a rolled form is arranged over, per style, each in its own key (a written form in the first).
 const seeds = [1, 2, 3];
+const keys = ["c", "f#", "a"];
 
 // The bars (from 0) a track's events start in.
 function soundingBars(events: readonly NoteEvent[], track: number, stepsPerBar: number): Set<number>
@@ -103,20 +104,21 @@ function promiseProblems(score: Score, style: SongStyle): string[]
     return found;
 }
 
-// Every song style over every form (a rolled form over a few seeds) compiles in range, soundly, on its own and keeps its arrangement's promises.
+// Every song style over each of its forms (a rolled form over a few seeds, each in another key) compiles in range, soundly, on its own and keeps its arrangement's promises.
 function pairingProblems(blocks: SongBlocks): { songs: number; problems: string[] }
 {
     const problems: string[] = [];
     let songs = 0;
     for (const style of blocks.styles)
     {
-        for (const form of blocks.forms.filter(entry => entry.meter === style.meter))
+        for (const form of blocks.forms.filter(entry => style.forms.includes(entry.id)))
         {
             const rolled = form.sections.every(section => section.melody === undefined);
-            for (const seed of rolled ? seeds : [undefined])
+            for (const [turn, seed] of (rolled ? seeds : [undefined]).entries())
             {
-                const recipe: SongRecipe = { style: style.id, form: form.id, key: { tonic: form.mode === "major" ? "c" : "a", mode: form.mode }, tempo: style.tempo[0], ...seed === undefined ? {} : { seed } };
-                const where = `${style.id} over ${form.id}${seed === undefined ? "" : ` (seed ${String(seed)})`}`;
+                const tonic = keys[turn] ?? "c";
+                const recipe: SongRecipe = { style: style.id, form: form.id, key: { tonic, mode: form.mode }, tempo: style.tempo[0], ...seed === undefined ? {} : { seed } };
+                const where = `${style.id} over ${form.id} in ${tonic}${seed === undefined ? "" : ` (seed ${String(seed)})`}`;
                 try
                 {
                     const score = compileSong(recipe, blocks);
@@ -258,7 +260,7 @@ export function arrangementCheck(): { line: string; problems: string[] }
         ...refusalProblems(),
     ].map(problem => `arrangement: ${problem}`);
     return {
-        line: `Arrangement: ${String(pairings.songs)} songs (every song style over every form, ${String(seeds.length)} seeds per rolled form) compile in range on each of ${String(machines.length)} machines, with drums entering at their energy, every fill bar playing its fill, a crash on every chorus downbeat, answers clear of the lead and a held last bar; the test song plays each section of another energy or feel differently; 4 approach notes step into the next chord; a fading song fades; 11 unfit arrangements are refused`,
+        line: `Arrangement: ${String(pairings.songs)} songs (every song style over each of its forms, ${String(seeds.length)} seeds per rolled form, each in another key) compile in range on each of ${String(machines.length)} machines, with drums entering at their energy, every fill bar playing its fill, a crash on every chorus downbeat, answers clear of the lead and a held last bar; the test song plays each section of another energy or feel differently; 4 approach notes step into the next chord; a fading song fades; 11 unfit arrangements are refused`,
         problems,
     };
 }

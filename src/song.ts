@@ -78,6 +78,8 @@ export interface SongStyle {
     tensions?: boolean;
     /** A rolled solo bends into notes, glides and holds with vibrato; not by default. */
     bends?: boolean;
+    /** The ids of the forms written for it: a song in this style takes one of them. */
+    forms: readonly string[];
     tracks: readonly (PatternPart | DrumPart)[];
     /** Per feel, by track name, the patterns a track plays instead in a section with that feel; a track not named plays as written. */
     feels?: Readonly<Partial<Record<Feel, Readonly<Record<string, PartPatterns>>>>>;
@@ -488,6 +490,7 @@ export function compileSong(recipe: SongRecipe, blocks: SongBlocks): Score
 {
     const style = find(blocks.styles, recipe.style, "song style");
     const form = find(blocks.forms, recipe.form, "song form");
+    if (!style.forms.includes(form.id)) {throw new Error(`song style ${style.id} has no form ${form.id}`);}
     if (recipe.key.mode !== form.mode) {throw new Error(`song form ${form.id} is in ${form.mode}, not ${recipe.key.mode}`);}
     if (form.meter !== style.meter) {throw new Error(`song form ${form.id} is in ${form.meter}, song style ${style.id} in ${style.meter}`);}
     if (recipe.tempo < style.tempo[0] || recipe.tempo > style.tempo[1]) {throw new Error(`song style ${style.id} plays at ${String(style.tempo[0])} to ${String(style.tempo[1])} BPM, not ${String(recipe.tempo)}`);}

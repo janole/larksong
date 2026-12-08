@@ -1,5 +1,5 @@
-// The song generator's checks: over 200 seeds per song style and rolled form, in a key that moves
-// with the seed, every song compiles in range and to the same notes twice; every chorus states the
+// The song generator's checks: over 200 seeds per song style, shared out among its rolled forms,
+// in a key that moves with the seed, every song compiles in range and to the same notes twice; every chorus states the
 // hook at its start and its middle; a later verse over the first verse's chords keeps its opening
 // bar and changes at least one other; the first chorus sits higher on average than the first
 // verse; no move is wider than an octave, or than a fifth across a bar line or into a section
@@ -17,7 +17,7 @@ import { compileSong, melodyBars, songMelodies } from "./song.ts";
 import { inSection, isChordTone, isTension, scaleOver } from "./song-melody.ts";
 import { songBlocks } from "./songs/index.ts";
 
-/** Seeds checked per song style and rolled form. */
+/** Seeds checked per song style, shared out among its rolled forms. */
 const songSeeds = 200;
 
 // A section's notes as the check reads them: its bars of (offset above the section's tonic or null, length).
@@ -191,11 +191,12 @@ export function songMelodyCheck(): { line: string; problems: string[] }
     const lift: number[] = [];
     for (const style of songBlocks.styles)
     {
-        for (const formId of rolledForms(songBlocks))
+        const own = rolledForms(songBlocks).filter(id => style.forms.includes(id));
+        for (const formId of own)
         {
             const form = songBlocks.forms.find(entry => entry.id === formId);
-            if (!form || form.meter !== style.meter) {continue;}
-            for (let seed = 0; seed < songSeeds; seed++)
+            if (!form) {continue;}
+            for (let seed = 0; seed < Math.ceil(songSeeds / own.length); seed++)
             {
                 const key: Key = { tonic: tonicName(seed * 7 % 12), mode: form.mode };
                 const recipe: SongRecipe = { style: style.id, form: form.id, key, tempo: Math.round((style.tempo[0] + style.tempo[1]) / 2), seed };
@@ -237,7 +238,7 @@ export function songMelodyCheck(): { line: string; problems: string[] }
     problems.push(...writtenHookProblems());
     const shares = [...hooks].map(([from, count]) => `${from} ${(count / Math.max(1, songs) * 100).toFixed(0)} %`).join(", ");
     return {
-        line: `${String(songs)} rolled songs by song generator 1 (${String(songSeeds)} seeds per song style and form): every chorus states its hook at its start and middle (${shares}), ${String(pairs)} later verses keep verse 1's opening and change a bar, the chorus sits higher than the verse (by ${mean(lift).toFixed(1)} semitones on average, least ${Math.min(...lift).toFixed(1)}), no wide join without a rest, no clash, no cross relation, the same notes twice; widest move ${String(widest)} semitones, widest span ${String(span)}; a written hook is stated as written`,
+        line: `${String(songs)} rolled songs by song generator 1 (${String(songSeeds)} seeds per song style, shared out among its forms): every chorus states its hook at its start and middle (${shares}), ${String(pairs)} later verses keep verse 1's opening and change a bar, the chorus sits higher than the verse (by ${mean(lift).toFixed(1)} semitones on average, least ${Math.min(...lift).toFixed(1)}), no wide join without a rest, no clash, no cross relation, the same notes twice; widest move ${String(widest)} semitones, widest span ${String(span)}; a written hook is stated as written`,
         problems: problems.map(problem => `song melody: ${problem}`),
     };
 }
