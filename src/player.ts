@@ -28,6 +28,8 @@ export interface Playing {
     /** How many passes of the score it plays: Infinity for a loop, 1 for a song played once. */
     passes: number;
     schedule(until: number): void;
+    /** Glides the score's trim to `trim` over `seconds`, from now. */
+    retrim(trim: number, seconds: number): void;
     /** Fades the notes out and lets the room and the echo ring out: at once, or just before audio time `at`, so no note from `at` on sounds. */
     stop(at?: number): void;
 }
@@ -259,6 +261,14 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
                 }
             }
         },
+        retrim(trim, seconds)
+        {
+            const now = context.currentTime;
+            bus.gain.cancelScheduledValues(now);
+            bus.gain.setValueAtTime(bus.gain.value, now);
+            bus.gain.linearRampToValueAtTime(trim, now + seconds);
+            playing.score = { ...playing.score, trim };
+        },
         stop(at)
         {
             const now = context.currentTime;
@@ -375,6 +385,12 @@ export class Player
         this.playing = next;
         this.playingSource = source;
         this.switchAt = at;
+    }
+
+    /** Glides the score now playing to another trim over `seconds` (a song that started at a guess, now levelled); does nothing when stopped. */
+    retrim(trim: number, seconds = 2): void
+    {
+        this.playing?.retrim(trim, seconds);
     }
 
     /** True while a switch waits for the bar where it takes over. */

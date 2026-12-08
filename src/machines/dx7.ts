@@ -69,7 +69,13 @@ export const dx7 = {
     },
 } satisfies Readonly<Record<string, Instrument>>;
 
-/** The DX7 as a machine: a glassy FM lead on the tune, the electric piano on chords and figures, brass for pads and the plucky bass; it had no drums, so the tune keeps its own. */
+// The electric piano for figures: the tine's metallic knock and the feedback pair's edge turned well down, so a repeated ostinato (a root and its fifth on the eighths) stops ringing like a cowbell.
+const figurePiano: Instrument = {
+    ...dx7.epiano,
+    operators: dx7.epiano.operators.map((operator, index) => index === 3 ? { ...operator, level: 0.08 } : index === 5 ? { ...operator, feedback: 0.2 } : operator),
+};
+
+/** The DX7 as a machine: a glassy FM lead on the tune, the electric piano on chords and, softened, on figures, brass for pads and the plucky bass; it had no drums, so the tune keeps its own. */
 export const dx7Machine: Machine = {
     id: "dx7",
     name: "DX7",
@@ -78,7 +84,7 @@ export const dx7Machine: Machine = {
     parts: {
         lead: { instrument: dx7.lead },
         harmony: { instrument: dx7.epiano, gain: 0.7 },
-        arp: { instrument: dx7.epiano, gain: 0.6 },
+        arp: { instrument: figurePiano, gain: 0.45 },
         pad: { instrument: dx7.brass, gain: 0.45 },
         bass: { instrument: dx7.bass, gain: 0.85 },
     },

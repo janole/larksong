@@ -1,7 +1,7 @@
 // A song recipe names a song style, a written form, a key and a tempo, and compiles to one
 // ordinary score that covers the whole song: every section's bars in order, with no loop inside
 // it. The score marks its sections, so the player plays it once and stops, the console shows
-// where it is, and the page levels it on its loudest section before it plays.
+// where it is, and the page levels it on its loudest section as it starts to play.
 //
 // A form is an ordered list of sections, each with its chords (as a progression writes them, see
 // recipe.ts), its energy and, if it has one, its feel (a half-time chorus plays the style's
@@ -123,7 +123,7 @@ export interface SongRecipe {
     hook?: number;
 }
 
-/** The blocks a song recipe is compiled from: song styles, forms and the hand-written hooks a rolled melody may take. A song has no trim file: it is levelled before it plays (see levelSong in check.ts). */
+/** The blocks a song recipe is compiled from: song styles, forms and the hand-written hooks a rolled melody may take. A song has no trim file: it is levelled as it plays (see levelSong in check.ts). */
 export interface SongBlocks {
     styles: readonly SongStyle[];
     forms: readonly SongForm[];

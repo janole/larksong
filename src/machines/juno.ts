@@ -81,6 +81,9 @@ export const juno = {
     },
 } satisfies Readonly<Record<string, Instrument>>;
 
+// The brass for figures: less resonance and a smaller filter sweep, so each short note of an ostinato swells rather than knocks like a cowbell.
+const figureBrass: Instrument = { ...juno.brass, filter: { ...juno.brass.filter, resonance: 2, amount: 1.4 } };
+
 /** The Juno as a machine: a filtered lead an octave down (its filter thins out above e6), brass stabs on chords and figures, the pad through chorus II, the snapping bass; it had no drums, so the tune keeps its own. */
 export const junoMachine: Machine = {
     id: "juno",
@@ -90,7 +93,7 @@ export const junoMachine: Machine = {
     parts: {
         lead: { instrument: juno.lead, octave: -1, chorus: junoChorus.one },
         harmony: { instrument: juno.brass, gain: 0.7, chorus: junoChorus.one },
-        arp: { instrument: juno.brass, octave: -1, gain: 0.6, chorus: junoChorus.one },
+        arp: { instrument: figureBrass, octave: -1, gain: 0.45, chorus: junoChorus.one },
         pad: { instrument: juno.pad, chorus: junoChorus.two },
         bass: { instrument: juno.bass },
     },
