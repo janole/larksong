@@ -28,19 +28,22 @@ export const partIcons: Readonly<Record<Part, string>> = {
 /** The padlock on a lock key. */
 export const lockIcon = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path fill-rule=\"evenodd\" d=\"M6.5 10V7.5a5.5 5.5 0 0 1 11 0V10H20v11H4V10zm2.6 0h5.8V7.5a2.9 2.9 0 0 0-5.8 0z\"/></svg>";
 
-function element<T extends HTMLElement>(selector: string, type: new () => T): T
+/** The page's element for a selector, of a type; throws when there is none. */
+export function element<T extends HTMLElement>(selector: string, type: new () => T): T
 {
     const found = document.querySelector(selector);
     if (!(found instanceof type)) {throw new Error(`The page has no ${selector}`);}
     return found;
 }
 
-function options(select: HTMLSelectElement, entries: readonly (readonly [string, string])[]): void
+/** Fills a select with options, each a value and its label. */
+export function options(select: HTMLSelectElement, entries: readonly (readonly [string, string])[]): void
 {
     select.replaceChildren(...entries.map(([value, label]) => new Option(label, value)));
 }
 
-function key(className: string, html: string): HTMLButtonElement
+/** A console key of a family (its class) with the markup on its cap. */
+export function key(className: string, html: string): HTMLButtonElement
 {
     const button = document.createElement("button");
     button.type = "button";
@@ -49,16 +52,16 @@ function key(className: string, html: string): HTMLButtonElement
     return button;
 }
 
-// Fills a slider's track up to its thumb.
-function fill(input: HTMLInputElement): void
+/** Fills a slider's track up to its thumb. */
+export function fill(input: HTMLInputElement): void
 {
     const min = Number(input.min);
     const max = Number(input.max);
     input.style.setProperty("--f", String(max > min ? (Number(input.value) - min) / (max - min) : 0));
 }
 
-// Sets a slider's value and the fill of its track, and the text it reads as.
-function setSlider(input: HTMLInputElement, output: HTMLOutputElement, value: number, text: string): void
+/** Sets a slider's value and the fill of its track, and the text it reads as. */
+export function setSlider(input: HTMLInputElement, output: HTMLOutputElement, value: number, text: string): void
 {
     input.value = String(value);
     fill(input);
@@ -277,7 +280,8 @@ export class WorkshopControls
         return { seed: valid ? seed : Math.floor(Math.random() * (maxSeed + 1)), density, generator: valid ? generator : currentGenerator, ...motif };
     }
 
-    private render(): void
+    /** Shows the recipe and the locks in the controls, and lights the roll lamp while a part is free. */
+    render(): void
     {
         for (const part of parts)
         {
@@ -323,16 +327,16 @@ export class WorkshopControls
     }
 }
 
-// Shows a key going down for a moment, as when its keyboard shortcut is pressed.
-function press(button: HTMLButtonElement | undefined): void
+/** Shows a key going down for a moment, as when its keyboard shortcut is pressed. */
+export function press(button: HTMLButtonElement | undefined): void
 {
     if (!button) {return;}
     button.classList.add("down");
     setTimeout(() => { button.classList.remove("down"); }, 140);
 }
 
-// Blinks a lock's lamp, to show it is what kept a roll from happening.
-function blink(button: HTMLButtonElement): void
+/** Blinks a lock's lamp, to show it is what kept a roll from happening. */
+export function blink(button: HTMLButtonElement): void
 {
     button.classList.remove("cs-blink");
     button.getBoundingClientRect();

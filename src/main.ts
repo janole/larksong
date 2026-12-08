@@ -2,8 +2,9 @@
 // tune playing at a time with its roll and the bar now sounding, and the tune in the URL
 // (`#tune=<id>`), and a verdict per tune (keep, maybe or drop, with a remark) that exports as
 // text. The workshop beside it puts a recipe together by hand or by dice, plays it at its style's
-// trim, and keeps it in the URL (`#recipe=<link>`); a song link (`#song=<link>`) opens a song on
-// its console, levelled before it plays. A `window.larksong` handle lets
+// trim, and keeps it in the URL (`#recipe=<link>`). Switched to songs, it rolls, locks and edits a
+// song recipe the same way and keeps it in the URL (`#song=<link>`), levelled before it plays; songs
+// are rated by their link and kept as library entries like tunes. A `window.larksong` handle lets
 // checks render, inspect and level tunes and recipes.
 
 import { blocks } from "./blocks/index.ts";
@@ -24,8 +25,12 @@ import { compile, decodeRecipe, encodeRecipe } from "./recipe.ts";
 import { measure } from "./render.ts";
 import { drawRoll } from "./roll.ts";
 import type { Score } from "./score.ts";
+import type { SongRecipe } from "./song.ts";
 import { compileSong, decodeSong, encodeSong } from "./song.ts";
-import { songBlocks, testSongRecipe } from "./songs/index.ts";
+import type { SongPart } from "./song-workshop.ts";
+import { songParts } from "./song-workshop.ts";
+import { SongControls } from "./song-workshop-view.ts";
+import { songBlocks, testSongRecipe, workshopSongStyles } from "./songs/index.ts";
 import { hideSpecimen, showSpecimen } from "./specimen.ts";
 import type { Part } from "./workshop.ts";
 import { libraryEntry, parts, rollRecipe } from "./workshop.ts";
@@ -92,7 +97,13 @@ const ui = {
     machine: element("#machine", HTMLSelectElement),
     dial: element("#ws-dial", HTMLElement),
     machineName: element("#ws-machine-name", HTMLElement),
+    sub: element("#ws-sub", HTMLElement),
+    entryKind: element("#entry-kind", HTMLElement),
+    entryLevel: element("#entry-level", HTMLElement),
 };
+// The workshop's Tune and Song keys, and what the entry dialog says about levelling a tune, to put back after a song.
+const modeButtons = [...document.querySelectorAll<HTMLButtonElement>(".ws-mode")];
+const tuneLevelling = ui.entryLevel.innerHTML;
 const viewButtons = [...document.querySelectorAll<HTMLButtonElement>(".view")];
 // The library's panel and the workshop's console each have verdict keys, a remark and a volume, kept in step.
 const verdictButtons = [...document.querySelectorAll<HTMLButtonElement>("button[data-verdict]")];
@@ -119,12 +130,14 @@ let unratedFirst = false;
 let view: "library" | "workshop" = "library";
 // The workshop's tune, compiled at its style's trim.
 let workshopScore: Score | null = null;
-// The song a link opened on the console, in place of the workshop's tune until a recipe is taken.
+// What the workshop makes, and its song, compiled at trim 1 (it is levelled before it plays).
+let mode: "tune" | "song" = "tune";
 let songScore: Score | null = null;
 // The song waiting for its levelling before it plays, and each song's trim on each machine once levelled.
 let levelling: Score | null = null;
 const songTrims = new WeakMap<Score, number>();
 const workshop = new WorkshopControls(blocks, setRecipe);
+const songControls = new SongControls(songBlocks, workshopSongStyles, setSong);
 const deck = element("#ws-deck", HTMLElement);
 const chooseDeckPanel = wireDeck(deck);
 // The compact Workshop puts Roll all and the verdicts in the listening strip under the screen, and the
@@ -148,18 +161,24 @@ for (const entry of machines) {ui.machine.add(new Option(entry.name, entry.id));
 const onMachines = new WeakMap<Score, Map<string, Score>>();
 const screen = new ConsoleScreen(element("#ws-roll", HTMLCanvasElement), element("#ws-counter", HTMLCanvasElement), element("#ws-frame", HTMLElement));
 
+/** The workshop's tune or song, whichever it makes now. */
+function workshopTune(): Score | null
+{
+    return mode === "song" ? songScore : workshopScore;
+}
+
 /** The tune in hand, as written: the one playing, else the one selected in the view on screen. */
 function inHand(): Score | null
 {
-    return player.source ?? (view === "workshop" ? songScore ?? workshopScore : selected);
+    return player.source ?? (view === "workshop" ? workshopTune() : selected);
 }
 
 /** The URL hash for the view on screen: its tune, recipe or song on the chosen machine, or "" when it has none. */
 function viewHash(): string
 {
     if (view === "library") {return selected ? linkHash("tune", selected.id, machine) : "";}
-    if (songScore) {return linkHash("song", songScore.id, machine);}
-    return workshopScore ? linkHash("recipe", workshopScore.id, machine) : "";
+    const tune = workshopTune();
+    return tune ? linkHash(mode === "song" ? "song" : "recipe", tune.id, machine) : "";
 }
 
 /** A tune as the chosen machine plays it. */
@@ -469,12 +488,13 @@ function showMeters(peaks: readonly number[]): void
     });
 }
 
-// A workshop tune exports as a library entry once it is kept.
+// A workshop tune or song exports as a library entry once it is kept.
 function showEntryButton(): void
 {
-    const kept = workshopScore !== null && songScore === null && ratings.get(refOf(workshopScore))?.verdict === "keep";
+    const tune = workshopTune();
+    const kept = tune !== null && ratings.get(refOf(tune))?.verdict === "keep";
     ui.openEntry.disabled = !kept;
-    ui.openEntry.title = kept ? "This tune as a library file" : "Keep this tune (Y) to export it as a library entry";
+    ui.openEntry.title = kept ? `This ${mode} as a library file` : `Keep this ${mode} (Y) to export it as a library entry`;
 }
 
 // The verdict buttons and the remark for the tune in the panel.
@@ -594,13 +614,76 @@ function setRecipe(recipe: Recipe): void
         return;
     }
     workshopScore = score;
-    songScore = null;
     ui.workshopStatus.textContent = "";
-    ui.recipeLink.textContent = score.id;
-    const hash = linkHash("recipe", score.id, machine);
-    if (view === "workshop" && location.hash !== hash) {history.replaceState(null, "", hash);}
-    if (workshopPlaying()) {startTune(score);}
+    if (mode === "tune") {takeWorkshopTune(workshopPlaying());}
     update();
+}
+
+/** Takes the song recipe the song controls hold: compiles it, puts its link in the URL, and plays it (levelled first) when a workshop tune or song was playing. */
+function setSong(recipe: SongRecipe): void
+{
+    let score: Score;
+    try
+    {
+        score = compileSong(recipe, songBlocks);
+    }
+    catch (error)
+    {
+        ui.workshopStatus.textContent = `This song doesn't compile: ${String(error)}`;
+        return;
+    }
+    songScore = score;
+    ui.workshopStatus.textContent = "";
+    if (mode === "song") {takeWorkshopTune(workshopPlaying() || (levelling !== null && levelling !== score));}
+    update();
+}
+
+// Shows the workshop's tune or song in the recipe glass and the URL, and plays it when asked.
+function takeWorkshopTune(play: boolean): void
+{
+    const tune = workshopTune();
+    ui.recipeLink.textContent = tune?.id ?? "";
+    const hash = viewHash();
+    if (view === "workshop" && hash && location.hash !== hash) {history.replaceState(null, "", hash);}
+    if (play && tune) {startTune(tune);}
+}
+
+// Makes the workshop show its tune or its song controls, without rolling or playing anything.
+function showMode(next: "tune" | "song"): void
+{
+    mode = next;
+    ui.workshop.dataset.mode = next;
+    for (const button of modeButtons) {button.setAttribute("aria-pressed", String(button.dataset.mode === next));}
+    ui.sub.textContent = next === "song" ? "Song workshop" : "Tune workshop";
+    ui.copyLink.title = `Copy a link that opens this ${next} (C)`;
+    if (next === "song") {songControls.render();}
+    else {workshop.render();}
+}
+
+/** Switches the workshop between tunes and songs: the other one's tune or song is taken (rolled on its first visit), and it plays if the workshop was playing. */
+function setMode(next: "tune" | "song"): void
+{
+    if (next === mode) {return;}
+    const playing = workshopPlaying() || levelling !== null;
+    showMode(next);
+    ui.workshopStatus.textContent = "";
+    if (!rollFirst()) {takeWorkshopTune(playing);}
+    update();
+}
+
+// Rolls the workshop's first tune or song when it has none yet; false when it had one.
+function rollFirst(): boolean
+{
+    if (mode === "song" ? songControls.recipe : workshop.recipe) {return false;}
+    rollWhole();
+    return true;
+}
+
+// Rolls every free part of the tune or the song, whichever the workshop makes.
+function rollWhole(): void
+{
+    if (mode === "song") {songControls.rollSong();}
+    else {workshop.rollTune();}
 }
 
 // Opens the recipe a link names in the workshop; it waits for Play unless a tune is playing.
@@ -608,7 +691,7 @@ function recipeFromLink(link: string): void
 {
     if (workshopScore?.id === link)
     {
-        songScore = null;
+        showMode("tune");
         setView("workshop");
         return;
     }
@@ -626,32 +709,34 @@ function recipeFromLink(link: string): void
     }
     const playing = player.score !== null;
     view = "workshop";
+    showMode("tune");
     workshop.show(recipe);
     setView("workshop");
     if (playing && !workshopPlaying() && workshopScore) {startTune(workshopScore);}
 }
 
-// Opens the song a link names on the console; it waits for Play unless a tune is playing.
+// Opens the song a link names in the song workshop; it waits for Play unless a tune is playing.
 function songFromLink(link: string): void
 {
-    let score: Score;
+    let recipe: SongRecipe;
     try
     {
-        score = compileSong(decodeSong(link), songBlocks);
+        recipe = decodeSong(link);
+        compileSong(recipe, songBlocks);
     }
     catch (error)
     {
+        showMode("song");
         setView("workshop");
         ui.workshopStatus.textContent = `The link names no song the song blocks can make (${String(error)}).`;
         return;
     }
     const playing = player.score !== null;
+    view = "workshop";
+    showMode("song");
+    songControls.show(recipe);
     setView("workshop");
-    songScore = score;
-    ui.recipeLink.textContent = score.id;
-    const hash = viewHash();
-    if (location.hash !== hash) {history.replaceState(null, "", hash);}
-    if (playing) {startTune(score);}
+    if (playing && songScore && player.source !== songScore && levelling !== songScore) {startTune(songScore);}
     update();
 }
 
@@ -688,31 +773,37 @@ async function copyLink(): Promise<void>
     if (!hash) {return;}
     const link = `${location.href.split("#")[0] ?? ""}${hash}`;
     const done = await copyText(link, ui.recipeLink);
-    ui.workshopStatus.textContent = done === "Copied." ? `Copied a link that opens this ${songScore ? "song" : "tune"}.` : done;
+    ui.workshopStatus.textContent = done === "Copied." ? `Copied a link that opens this ${mode}.` : done;
 }
 
 function slug(name: string): string
 {
-    return name.toLowerCase().normalize("NFKD").replaceAll(/[^a-z0-9]+/g, "-").replaceAll(/^-|-$/g, "") || "rolled-tune";
+    return name.toLowerCase().normalize("NFKD").replaceAll(/[^a-z0-9]+/g, "-").replaceAll(/^-|-$/g, "") || `rolled-${mode}`;
 }
 
-// The library file for the workshop tune under the name in the dialog.
+// The library file for the workshop tune or song under the name in the dialog.
 function showEntry(): void
 {
-    if (!workshopScore) {return;}
-    const name = ui.entryName.value.trim() || workshopScore.name;
-    const style = blocks.styles.find(entry => entry.name === workshopScore?.style);
+    const tune = workshopTune();
+    if (!tune) {return;}
+    const name = ui.entryName.value.trim() || tune.name;
+    const style = [...blocks.styles, ...songBlocks.styles].find(entry => entry.name === tune.style);
     let id = slug(name);
     if (library.some(score => score.id === id)) {id = `${id}-${style?.id ?? "rolled"}`;}
     ui.entryPath.textContent = `src/library/${id}.ts`;
-    ui.entryText.value = libraryEntry(workshopScore, id, name);
+    ui.entryText.value = libraryEntry(tune, id, name);
 }
 
 function openEntry(): void
 {
-    if (!workshopScore) {return;}
-    ui.entryName.value = workshopScore.name;
+    const tune = workshopTune();
+    if (!tune) {return;}
+    ui.entryName.value = tune.name;
     ui.entryStatus.textContent = "";
+    ui.entryKind.textContent = mode;
+    // A song needs no trim: it is levelled on its loudest section before it plays.
+    if (mode === "song") {ui.entryLevel.textContent = "and play it: as a song it is levelled on its loudest section before it plays, so it needs no trim";}
+    else {ui.entryLevel.innerHTML = tuneLevelling;}
     showEntry();
     ui.entryDialog.showModal();
 }
@@ -769,7 +860,7 @@ function showView(): void
     ui.library.hidden = view !== "library";
     ui.workshop.hidden = view !== "workshop";
     for (const button of viewButtons) {button.setAttribute("aria-pressed", String(button.dataset.view === view));}
-    if (view === "workshop" && !workshop.recipe) {workshop.rollTune();}
+    if (view === "workshop") {rollFirst();}
 }
 
 // Shows the LS-80 specimen in place of both views; the page's keys rest while it shows.
@@ -799,7 +890,11 @@ function fromHash(): void
     const song = params.get("song");
     if (song !== null)
     {
-        if (songScore?.id === song) {setView("workshop");}
+        if (songScore?.id === song)
+        {
+            showMode("song");
+            setView("workshop");
+        }
         else {songFromLink(song);}
         return;
     }
@@ -845,7 +940,8 @@ ui.copyVerdicts.addEventListener("click", () => { void copyVerdicts(); });
 ui.importVerdicts.addEventListener("click", importVerdicts);
 window.addEventListener("hashchange", fromHash);
 for (const button of viewButtons) {button.addEventListener("click", () => { setView(button.dataset.view === "workshop" ? "workshop" : "library"); });}
-ui.rollAll.addEventListener("click", () => { workshop.rollTune(); });
+ui.rollAll.addEventListener("click", rollWhole);
+for (const button of modeButtons) {button.addEventListener("click", () => { setMode(button.dataset.mode === "song" ? "song" : "tune"); });}
 ui.copyLink.addEventListener("click", () => { void copyLink(); });
 ui.openEntry.addEventListener("click", openEntry);
 ui.entryName.addEventListener("input", showEntry);
@@ -920,10 +1016,20 @@ const commonKeys: Readonly<Record<string, () => void>> = {
     ".": () => { setMachine(stepMachine(machine, 1)); },
 };
 
+// A digit rolls one part of the tune or the song, by its place among the part keys.
+function rollPart(index: number): void
+{
+    const songPart: SongPart | undefined = songParts[index];
+    const part: Part | undefined = parts[index];
+    if (mode === "song" && songPart) {songControls.roll(new Set([songPart]));}
+    else if (mode === "tune" && part) {workshop.roll(new Set([part]));}
+}
+
 const workshopKeys: Readonly<Record<string, () => void>> = {
-    x: () => { workshop.rollTune(); },
+    x: rollWhole,
     c: () => { void copyLink(); },
-    ...Object.fromEntries(parts.map((part: Part, index) => [String(index + 1), () => { workshop.roll(new Set([part])); }])),
+    s: () => { setMode(mode === "song" ? "tune" : "song"); },
+    ...Object.fromEntries(Array.from({ length: Math.max(parts.length, songParts.length) }, (_, index) => [String(index + 1), () => { rollPart(index); }])),
 };
 
 const libraryKeys: Readonly<Record<string, () => void>> = {

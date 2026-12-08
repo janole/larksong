@@ -331,6 +331,10 @@ body.console main { max-width: 1400px; padding: 30px 32px 36px; }
 .cs-panel-edit > .cs-box { grid-area: box; }
 .cs-panel-edit > .cs-sliders { grid-area: sliders; }
 .cs-parts { grid-template-columns: repeat(5, var(--cs-cap-wide)); --cs-bank-gap: var(--cs-space-6) var(--cs-space-5); }
+/* The Workshop makes tunes or songs, each with its own part keys, seed fields, chooser, sliders and style keys. */
+#workshop[data-mode="song"] .cs-tune-only, #workshop:not([data-mode="song"]) .cs-song-only { display: none !important; }
+.cs-song-parts { grid-template-columns: repeat(6, var(--cs-cap-wide)); }
+.cs-song-fields { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; }
 .cs-part { height: var(--cs-cap-2xl); }
 .cs-part .n { position: absolute; left: calc(var(--cs-space-2) + var(--cs-space-1)); top: var(--cs-space-2); font-size: var(--cs-text-2xs); opacity: 0.55; }
 .cs-part svg { width: var(--cs-icon-md); height: var(--cs-icon-md); }
@@ -481,6 +485,7 @@ body.console .verdicts-dialog { color-scheme: dark; }
     #workshop .cs-panel-style > .cs-silk { display: none; }
     #workshop .cs-panel-edit { grid-template-columns: minmax(0, 1fr); grid-template-areas: "parts" "bay" "box" "sliders"; }
     #workshop .cs-parts { grid-template-columns: repeat(5, minmax(var(--cs-hit), 1fr)); }
+    #workshop .cs-song-parts { grid-template-columns: repeat(6, minmax(var(--cs-hit), 1fr)); }
     #workshop .cs-sliders { border-left: 0; box-shadow: none; padding-left: 0; }
     #workshop .cs-panel-more { display: grid; gap: var(--cs-space-9); align-content: start; }
     #workshop .cs-deck-more { display: flex; }
@@ -514,6 +519,7 @@ body.console .verdicts-dialog { color-scheme: dark; }
 @container (max-width: 17rem) {
     /* Too narrow for five keys abreast: each part key with its lock beside it, one row each. */
     .cs-parts { grid-template-columns: minmax(var(--cs-hit), 1fr) minmax(var(--cs-hit), auto); grid-template-rows: repeat(5, auto); grid-auto-flow: column; align-items: center; }
+    .cs-song-parts { grid-template-rows: repeat(6, auto); }
 }
 @container (max-width: 22rem) {
     .cs-fields { grid-template-columns: minmax(0, 1fr) auto; }

@@ -32,6 +32,10 @@ const icons: Readonly<Record<string, string>> = {
     "dungeon": "<path fill-rule=\"evenodd\" d=\"M4 3h3.2v3h2.6V3h4.4v3h2.6V3H20v18H4zm8 9.5a3 3 0 0 0-3 3V21h6v-5.5a3 3 0 0 0-3-3z\"/>",
     "title-fanfare": "<path d=\"M2.5 9.3h8.3L19 4.8v14.4l-8.2-4.5H2.5z\"/><rect x=\"20.3\" y=\"8.5\" width=\"1.9\" height=\"7\" rx=\".95\"/><path d=\"M5 15.7h3.4V20H5z\"/>",
     "boss-fight": "<path fill-rule=\"evenodd\" d=\"M12 2.5c-5 0-8.7 3.4-8.7 8.1 0 2.6 1.2 4.7 3.1 6V21h11.2v-4.4c1.9-1.3 3.1-3.4 3.1-6 0-4.7-3.7-8.1-8.7-8.1zM8.4 9.3a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8zm7.2 0a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8zM11 17.5V21h2v-3.5z\"/>",
+    // The song styles.
+    "aor-shuffle": "<path d=\"M11 2.5v14H3.5z\"/><path d=\"M12.6 5.5c3.6 2.4 5.6 6 5.9 11h-5.9z\"/><path d=\"M2.5 18.3h19l-2.2 3.2H4.7z\"/>",
+    "night-drive": `<path d="M14 2.5A6.6 6.6 0 1 0 20.5 9 5.4 5.4 0 0 1 14 2.5z"/>${line("M2.5 21.5 9.5 14h5l7 7.5", 2.2)}`,
+    "tv-thriller": "<path d=\"M13.8 1.8 4.5 13.5h6l-1.8 8.7 10.8-12.7h-6.3z\"/>",
 };
 
 /** A style's icon as an SVG element's markup, or an empty string when it has none. */
