@@ -150,7 +150,7 @@ function sectionProblems(score: Score): string[]
 // Forms and recipes that don't fit are refused.
 function refusalProblems(): string[]
 {
-    const form = songBlocks.forms[0];
+    const form = songBlocks.forms.find(entry => entry.id === testSongRecipe.form);
     if (!form) {return ["no test form"];}
     const verse = form.sections[1];
     if (!verse) {return ["the test form has no verse"];}
@@ -165,6 +165,7 @@ function refusalProblems(): string[]
         ["a minor key for a major form", { ...testSongRecipe, key: { tonic: "a", mode: "minor" } }, songBlocks],
         ["a tempo outside the style's", { ...testSongRecipe, tempo: 200 }, songBlocks],
         ["no such form", { ...testSongRecipe, form: "none" }, songBlocks],
+        ["a form its style doesn't list", { ...testRollRecipe, form: "harbour-lights" }, songBlocks],
         ["a feel naming no track", testSongRecipe, { ...songBlocks, styles: songBlocks.styles.map(style => ({ ...style, feels: { half: { cowbell: { drum: ["9..............."] } } } })) }],
         ["a feel giving a drum track patterns", testSongRecipe, { ...songBlocks, styles: songBlocks.styles.map(style => ({ ...style, feels: { half: { kick: { patterns: ["R:16"] } } } })) }],
         ["a seed for a written melody", { ...testSongRecipe, seed: 1 }, songBlocks],
@@ -214,7 +215,7 @@ export function songCheck(): { line: string; problems: string[] }
     ].map(problem => `song: ${problem}`);
     const sections = score.sections ?? [];
     return {
-        line: `Test song ${score.id}: ${String(score.bars)} bars in ${String(sections.length)} sections compile in range on each of ${String(machines.length)} machines, the same twice; its link (and a rolled song's, with its seed) reads back and 11 bad links are refused; the last chorus is the first a whole step up; the half-time choruses play their own drums outside their fills; the loudest section is the last chorus and every section on its own plays the song's notes; 17 unfit songs are refused`,
+        line: `Test song ${score.id}: ${String(score.bars)} bars in ${String(sections.length)} sections compile in range on each of ${String(machines.length)} machines, the same twice; its link (and a rolled song's, with its seed) reads back and 11 bad links are refused; the last chorus is the first a whole step up; the half-time choruses play their own drums outside their fills; the loudest section is the last chorus and every section on its own plays the song's notes; 18 unfit songs are refused`,
         problems,
     };
 }
