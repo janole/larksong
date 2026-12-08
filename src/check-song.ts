@@ -2,7 +2,8 @@
 // with its sections covering its bars; its link and a rolled song's read back and bad links are refused; its key
 // change moves the last chorus up as written; its half-time chorus plays the style's half-time
 // drums outside its fills; its loudest section is the last chorus and each section cut out on its own compiles to
-// the song's own notes in those bars; and forms that don't fit are refused.
+// the song's own notes in those bars (its first two bars alone too, as the levelling cuts them);
+// and forms that don't fit are refused.
 
 import { instrumentProblems, outOfRange } from "./check.ts";
 import { library } from "./library/index.ts";
@@ -142,6 +143,15 @@ function sectionProblems(score: Score): string[]
                 return first;
             });
             if (window(own, track, 0, cut.bars * score.stepsPerBar) !== JSON.stringify(wanted)) {found.push(`${where}: track ${String(track + 1)} doesn't play the song's notes`);}
+        });
+        // Its first two bars alone, as the levelling cuts them, play those bars of it.
+        const two = sectionScore(glided, index, 2);
+        const first = compileScore(two).events;
+        const bars = Math.min(2, section.bars);
+        if (two.bars !== bars) {found.push(`${where}: its first two bars make ${String(two.bars)} bars`);}
+        cut.tracks.forEach((_, track) =>
+        {
+            if (window(first, track, 0, bars * score.stepsPerBar) !== window(own, track, 0, bars * score.stepsPerBar)) {found.push(`${where}: track ${String(track + 1)} doesn't play the same notes in its first two bars alone`);}
         });
     });
     return found;

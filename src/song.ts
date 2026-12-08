@@ -626,12 +626,13 @@ function sliceLane(lane: Lane, from: number, bars: number): Lane
     return { ...lane, points: [[0, laneValue(lane, from)], ...inside, [bars, laneValue(lane, from + bars)]] };
 }
 
-/** One section of a song as a score of its own, its bars alone, for levelling: every track's bars cut out (a glide into its first note dropped, having no note before it), lanes cut to match. */
-export function sectionScore(score: Score, index: number): Score
+/** One section of a song as a score of its own, its bars alone (or only its first `first` bars), for levelling: every track's bars cut out (a glide into its first note dropped, having no note before it), lanes cut to match. */
+export function sectionScore(score: Score, index: number, first?: number): Score
 {
     const section = score.sections?.[index];
     if (!section) {throw new Error(`${score.name} has no section ${String(index + 1)}`);}
-    const { bar, bars } = section;
+    const { bar } = section;
+    const bars = Math.max(1, Math.min(section.bars, first ?? section.bars));
     const tracks = score.tracks.map((track): Track =>
     {
         const lanes = track.lanes ? { lanes: track.lanes.map(lane => sliceLane(lane, bar, bars)) } : {};
