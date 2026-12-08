@@ -1,7 +1,7 @@
 // The song checks: the written test song compiles in range on every machine, the same every time,
 // with its sections covering its bars; its link and a rolled song's read back and bad links are refused; its key
 // change moves the last chorus up as written; its half-time chorus plays the style's half-time
-// drums; its loudest section is the last chorus and each section cut out on its own compiles to
+// drums outside its fills; its loudest section is the last chorus and each section cut out on its own compiles to
 // the song's own notes in those bars; and forms that don't fit are refused.
 
 import { instrumentProblems, outOfRange } from "./check.ts";
@@ -11,7 +11,7 @@ import type { NoteEvent } from "./notation.ts";
 import { compileScore } from "./notation.ts";
 import type { LineTrack, Score } from "./score.ts";
 import type { FormSection, SongBlocks, SongRecipe } from "./song.ts";
-import { compileSong, decodeSong, encodeSong, loudestSection, sectionAt, sectionScore } from "./song.ts";
+import { compileSong, decodeSong, encodeSong, fillBars, loudestSection, sectionAt, sectionScore } from "./song.ts";
 import { songBlocks, testRollRecipe, testSongRecipe } from "./songs/index.ts";
 
 // A track's events from step `from` for `steps` steps, moved to start at 0, without human timing.
@@ -69,17 +69,17 @@ function linkProblems(score: Score, recipe: SongRecipe): string[]
     return found;
 }
 
-// The test song's last chorus is its first a whole step up: the lead exactly, every other pitched track by pitch class.
+// The test song's last chorus is its first a whole step up: the lead exactly, every other pitched track by pitch class but for its last bar, which leads into what follows.
 function keyChangeProblems(score: Score): string[]
 {
     const found: string[] = [];
     const [first, last] = (score.sections ?? []).filter(section => section.name === "chorus");
     if (!first || !last || first.bars !== last.bars) {return ["the test song wants two choruses of one length"];}
     const { events } = compileScore(score);
-    const steps = first.bars * score.stepsPerBar;
     score.tracks.forEach((track, index) =>
     {
         if (!("line" in track)) {return;}
+        const steps = (index === 0 ? first.bars : first.bars - 1) * score.stepsPerBar;
         const a = JSON.parse(window(events, index, first.bar * score.stepsPerBar, steps)) as NoteEvent[];
         const b = JSON.parse(window(events, index, last.bar * score.stepsPerBar, steps)) as NoteEvent[];
         const moved = (event: NoteEvent): number[] => event.notes.map(note => index === 0 ? note + 2 : (note + 2) % 12);
@@ -90,24 +90,24 @@ function keyChangeProblems(score: Score): string[]
     return found;
 }
 
-// The half-time choruses play the style's half-time drums, every other section its own.
+// The half-time choruses play the style's half-time drums outside their fill bars, and no other section does.
 function feelProblems(score: Score): string[]
 {
     const found: string[] = [];
     const style = songBlocks.styles.find(entry => entry.id === testSongRecipe.style);
     const form = songBlocks.forms.find(entry => entry.id === testSongRecipe.form);
     if (!style || !form) {return ["no test style or form"];}
+    const filled = fillBars(score.sections ?? []);
     score.tracks.forEach(track =>
     {
-        if (!("drum" in track)) {return;}
-        const part = style.tracks.find(entry => entry.name === track.name);
         const half = style.feels?.half?.[track.name];
+        if (!("drum" in track) || !half || !("drum" in half)) {return;}
         (score.sections ?? []).forEach((section, s) =>
         {
             const feel = form.sections[s]?.feel;
-            const wanted = feel === "half" && half && "drum" in half ? half.drum : part && "drum" in part ? part.drum : [];
-            const played = track.drum.slice(section.bar, section.bar + section.bars);
-            if (played.some((bar, b) => bar !== wanted[b % wanted.length])) {found.push(`${track.name} in ${section.name} (bar ${String(section.bar + 1)}) doesn't play its ${feel ?? "own"} feel`);}
+            const played = track.drum.slice(section.bar, section.bar + section.bars).filter((_, b) => !filled[section.bar + b]);
+            const halfTime = played.length > 0 && played.every((bar, b) => bar === half.drum[b % half.drum.length]);
+            if (halfTime !== (feel === "half")) {found.push(`${track.name} in ${section.name} (bar ${String(section.bar + 1)}) ${feel === "half" ? "doesn't play" : "plays"} the half-time feel`);}
         });
     });
     return found;
@@ -214,7 +214,7 @@ export function songCheck(): { line: string; problems: string[] }
     ].map(problem => `song: ${problem}`);
     const sections = score.sections ?? [];
     return {
-        line: `Test song ${score.id}: ${String(score.bars)} bars in ${String(sections.length)} sections compile in range on each of ${String(machines.length)} machines, the same twice; its link (and a rolled song's, with its seed) reads back and 11 bad links are refused; the last chorus is the first a whole step up; the half-time choruses play their own drums; the loudest section is the last chorus and every section on its own plays the song's notes; 17 unfit songs are refused`,
+        line: `Test song ${score.id}: ${String(score.bars)} bars in ${String(sections.length)} sections compile in range on each of ${String(machines.length)} machines, the same twice; its link (and a rolled song's, with its seed) reads back and 11 bad links are refused; the last chorus is the first a whole step up; the half-time choruses play their own drums outside their fills; the loudest section is the last chorus and every section on its own plays the song's notes; 17 unfit songs are refused`,
         problems,
     };
 }
