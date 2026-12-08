@@ -8,14 +8,19 @@
 // half-time patterns) and its key change. Either every section writes its melody in scale degrees,
 // or none does and the recipe's seed rolls them with song generator 1 (see song-melody.ts), with
 // the form's written hook, if it has one, or one from the hook list or the seed.
+//
+// A style's arrangement makes the sections differ by energy: which tracks play from which energy
+// on and what they play there, the fills in a section's last bar and every eighth bar, a crash on
+// every chorus's downbeat, counter-lines that answer the lead in its rests, lanes that move with
+// the energy (opening across a pre-chorus), and how the song ends.
 
-import { laneValue } from "./expression.ts";
+import { laneParams, laneValue } from "./expression.ts";
 import type { Chord, Key, Meter, Mode } from "./harmony.ts";
 import { degreeOffset, keyName, meters, noteName, pitchClass } from "./harmony.ts";
 import type { RhythmCells } from "./melody.ts";
 import type { DrumPart, Leading, LeadPart, PartPatterns, PatternPart } from "./recipe.ts";
 import { chordBars, decodeKey, keyField, octaves, patternBar, tokens } from "./recipe.ts";
-import type { DrumTrack, Lane, LineTrack, Production, Score, ScoreSection, Track } from "./score.ts";
+import type { DrumTrack, Lane, LaneParam, LineTrack, Production, Score, ScoreSection, Track } from "./score.ts";
 import type { SongHook, SongMelody } from "./song-melody.ts";
 import { composeSongMelody, melodyText } from "./song-melody.ts";
 
@@ -27,6 +32,34 @@ export const sectionNames: readonly SectionName[] = ["intro", "verse", "pre", "c
 
 /** A feel a section may take in place of the style's own: "half" for half time. */
 export type Feel = "half";
+
+/** A section's energy, 1 (quiet) to 5 (full). */
+export type Energy = 1 | 2 | 3 | 4 | 5;
+
+/** A lane an arrangement sets by energy: a track's parameter in a section of each energy from 1 to 5; across a pre-chorus it moves to the next section's value. */
+export interface EnergyLane {
+    track: string;
+    param: LaneParam;
+    values: readonly [number, number, number, number, number];
+}
+
+/** How a song style arranges its sections by their energy. Every part is optional; a style without one plays every track as written in every section. */
+export interface SongArrangement {
+    /** By track name, the lowest energy the track plays at: it rests in quieter sections. A track not named plays at every energy; the lead always plays. */
+    enters?: Readonly<Record<string, Energy>>;
+    /** By energy, by track name, the patterns a track plays from that energy on in place of its own (those of the highest energy at or below the section's that names it); a feel's patterns win over them. */
+    energies?: Readonly<Partial<Record<Energy, Readonly<Record<string, PartPatterns>>>>>;
+    /** Fills in turn, each a bar by drum track name: a section's last bar before another section and every eighth bar of a section play the next one. A drum track plays its part of a fill where it plays, or in a section's last bar where it plays in the next (so drums entering come in on a fill); a drum track a fill doesn't name plays its own bar. */
+    fills?: readonly Readonly<Record<string, string>>[];
+    /** The drum track that crashes on the downbeat of every chorus (and of a held last bar), on top of its own bars. */
+    crash?: string;
+    /** Pattern tracks that answer the lead: they sound only in its rests and under its notes held past their first beat, a note cut short where the lead's next one comes in. */
+    answers?: readonly string[];
+    /** Lanes set by energy. */
+    lanes?: readonly EnergyLane[];
+    /** How the song ends: "fade" (every track's level falls to nothing across the last section) or "hold" (in the last bar each pattern track holds its first chord or note, each drum keeps only its downbeat); played as written by default. */
+    ending?: "fade" | "hold";
+}
 
 /** A song style: like a loop style (meter, tempo, mix, a lead and accompanying tracks, rhythm cells for a rolled melody), plus its production, what its lead may do in a rolled melody, and the patterns its tracks play in a section with another feel. */
 export interface SongStyle {
@@ -48,6 +81,8 @@ export interface SongStyle {
     tracks: readonly (PatternPart | DrumPart)[];
     /** Per feel, by track name, the patterns a track plays instead in a section with that feel; a track not named plays as written. */
     feels?: Readonly<Partial<Record<Feel, Readonly<Record<string, PartPatterns>>>>>;
+    /** How the sections differ by energy; every track as written in every section by default. */
+    arrangement?: SongArrangement;
 }
 
 /** One section of a written form. */
@@ -136,29 +171,42 @@ function plan(form: SongForm): Planned[]
     });
 }
 
-// What a feel gives a track to play instead, by its name, or nothing.
-function feelPatterns(style: SongStyle, name: string, feel: Feel | undefined): PartPatterns | undefined
+// What a track plays instead in a section: its feel's patterns, or else those of the highest energy at or below the section's that names it, or nothing.
+function sectionPatterns(style: SongStyle, name: string, section: FormSection): PartPatterns | undefined
 {
-    return feel === undefined ? undefined : style.feels?.[feel]?.[name];
+    const feel = section.feel === undefined ? undefined : style.feels?.[section.feel]?.[name];
+    if (feel) {return feel;}
+    for (let energy = section.energy; energy >= 1; energy--)
+    {
+        const patterns = style.arrangement?.energies?.[energy as Energy]?.[name];
+        if (patterns) {return patterns;}
+    }
+    return undefined;
 }
 
-// A pattern track's part in a section with `feel`: the style's patterns for that feel in place of its own.
-function feelPattern(style: SongStyle, part: PatternPart, feel: Feel | undefined): PatternPart
+// A pattern track's part in a section, by its feel and energy.
+function sectionPattern(style: SongStyle, part: PatternPart, section: FormSection): PatternPart
 {
-    const patterns = feelPatterns(style, part.name, feel);
+    const patterns = sectionPatterns(style, part.name, section);
     if (!patterns) {return part;}
-    if ("drum" in patterns) {throw new Error(`song style ${style.id}: its ${String(feel)} feel gives ${part.name} drum bars`);}
+    if ("drum" in patterns) {throw new Error(`song style ${style.id}: ${part.name} gets drum bars in a ${section.name}`);}
     const { patterns: _patterns, split: _split, ends: _ends, ...mix } = part;
     return { ...mix, ...patterns };
 }
 
-// A drum track's part in a section with `feel`.
-function feelDrum(style: SongStyle, part: DrumPart, feel: Feel | undefined): DrumPart
+// A drum track's bars in a section, by its feel and energy.
+function sectionDrum(style: SongStyle, part: DrumPart, section: FormSection): readonly string[]
 {
-    const patterns = feelPatterns(style, part.name, feel);
-    if (!patterns) {return part;}
-    if (!("drum" in patterns)) {throw new Error(`song style ${style.id}: its ${String(feel)} feel gives ${part.name} patterns, not drum bars`);}
-    return { ...part, drum: patterns.drum };
+    const patterns = sectionPatterns(style, part.name, section);
+    if (!patterns) {return part.drum;}
+    if (!("drum" in patterns)) {throw new Error(`song style ${style.id}: ${part.name} gets patterns, not drum bars, in a ${section.name}`);}
+    return patterns.drum;
+}
+
+// Whether a track plays in a section of `energy`.
+function plays(style: SongStyle, name: string, energy: number): boolean
+{
+    return (style.arrangement?.enters?.[name] ?? 1) <= energy;
 }
 
 // Checks that every feel names only tracks the style has.
@@ -172,21 +220,89 @@ function checkFeels(style: SongStyle): void
     }
 }
 
-// A pattern track over the whole song, its voice-led chords carried across the sections.
-function songPatternTrack(style: SongStyle, part: PatternPart, planned: readonly Planned[], tonic: number, stepsPerBar: number): LineTrack
+// Checks a style's arrangement: it names only tracks the style has, of the right kind, energies from 1 to 5, and fills a bar long.
+function checkArrangement(style: SongStyle, stepsPerBar: number): void
+{
+    const arrangement = style.arrangement;
+    if (!arrangement) {return;}
+    const fail = (what: string): never => {throw new Error(`song style ${style.id}'s arrangement: ${what}`);};
+    const track = (name: string): PatternPart | DrumPart => style.tracks.find(entry => entry.name === name) ?? fail(`names no track "${name}"`);
+    const energy = (value: number): boolean => Number.isInteger(value) && value >= 1 && value <= 5;
+    for (const [name, from] of Object.entries(arrangement.enters ?? {}))
+    {
+        track(name);
+        if (!energy(from)) {fail(`${name} enters at energy ${String(from)}, wants 1 to 5`);}
+    }
+    for (const [level, parts] of Object.entries(arrangement.energies ?? {}))
+    {
+        if (!energy(Number(level))) {fail(`patterns for energy ${level}, wants 1 to 5`);}
+        for (const [name, patterns] of Object.entries(parts)) {if (("drum" in track(name)) !== ("drum" in patterns)) {fail(`energy ${level} gives ${name} the wrong kind of pattern`);}}
+    }
+    for (const fill of arrangement.fills ?? [])
+    {
+        for (const [name, bar] of Object.entries(fill))
+        {
+            if (!("drum" in track(name))) {fail(`a fill names ${name}, which is no drum track`);}
+            if (bar.length !== stepsPerBar || !/^[\d.]+$/.test(bar)) {fail(`a fill gives ${name} "${bar}", wants ${String(stepsPerBar)} steps of digits and dots`);}
+        }
+    }
+    if (arrangement.crash !== undefined && !("drum" in track(arrangement.crash))) {fail(`its crash ${arrangement.crash} is no drum track`);}
+    for (const name of arrangement.answers ?? []) {if ("drum" in track(name)) {fail(`its answer ${name} is a drum track`);}}
+    for (const lane of arrangement.lanes ?? [])
+    {
+        if (lane.track !== style.lead.name) {track(lane.track);}
+        if ((lane.values as readonly number[]).length !== 5) {fail(`a "${lane.param}" lane on ${lane.track} has ${String(lane.values.length)} values, wants one per energy`);}
+    }
+}
+
+// A bar of a pattern track with its notes kept to the steps the lead leaves free: a note on a busy step becomes a rest, one running into a busy step is cut short there.
+function answerBar(bar: string, busy: readonly boolean[], where: string): string
+{
+    let at = 0;
+    return tokens(bar, where).map(token =>
+    {
+        const start = at;
+        at += token.length;
+        if (token.body === "_") {return `_:${String(token.length)}`;}
+        if (busy[start]) {return `_:${String(token.length)}`;}
+        const free = Array.from({ length: token.length }, (_, i) => busy[start + i] ?? false).indexOf(true);
+        if (free === -1) {return `${token.body}:${String(token.length)}${token.marks}`;}
+        return `${token.body}:${String(free)}${token.marks} _:${String(token.length - free)}`;
+    }).join(" ");
+}
+
+// A pattern track's bar held: its first chord or note for the whole bar, or a rest.
+function heldBar(bar: string, stepsPerBar: number, where: string): string
+{
+    const first = tokens(bar, where).find(token => token.body !== "_");
+    return `${first?.body ?? "_"}:${String(stepsPerBar)}`;
+}
+
+// A pattern track over the whole song, its voice-led chords carried across the sections (and over those it rests in), answering the lead in its rests if it is an answer, holding its last bar if the song ends on a held chord.
+function songPatternTrack(style: SongStyle, part: PatternPart, planned: readonly Planned[], tonic: number, stepsPerBar: number, busy: readonly (readonly boolean[])[]): LineTrack
 {
     const { register: _register, voicing: _voicing, patterns: _patterns, split: _split, ends: _ends, ...mix } = part;
     const leading: Leading = { register: part.register, shape: part.voicing ?? "close", notes: null };
+    const all = planned.flatMap(({ bars }) => bars);
+    const answers = style.arrangement?.answers?.includes(part.name) ?? false;
+    const hold = style.arrangement?.ending === "hold";
+    let at = 0;
     const line = planned.flatMap(({ section, bars, key, where }) =>
     {
-        const played = feelPattern(style, part, section.feel);
+        const played = sectionPattern(style, part, section);
+        const sounds = plays(style, part.name, section.energy);
         return bars.map((chords, b) =>
         {
+            const index = at++;
+            if (!sounds) {return `_:${String(stepsPerBar)}`;}
             const choices = (chords.length === 2 ? played.split : undefined) ?? played.patterns;
             for (const pattern of choices)
             {
-                const bar = patternBar(pattern, chords, tonic, played, stepsPerBar, leading);
-                if (bar !== null) {return bar;}
+                let bar = patternBar(pattern, chords, tonic, played, stepsPerBar, leading, all[index + 1]?.[0]);
+                if (bar === null) {continue;}
+                if (answers) {bar = answerBar(bar, busy[index] ?? [], `${where}: ${part.name}`);}
+                if (hold && index === all.length - 1) {bar = heldBar(bar, stepsPerBar, `${where}: ${part.name}`);}
+                return bar;
             }
             throw new Error(`${where}: no pattern of ${part.name} fits the register in bar ${String(b + 1)} (key +${String(key)})`);
         });
@@ -194,15 +310,100 @@ function songPatternTrack(style: SongStyle, part: PatternPart, planned: readonly
     return { ...mix, line: line.join(" | ") };
 }
 
-// A drum track over the whole song: each section plays its bars from its own first bar.
-function songDrumTrack(style: SongStyle, part: DrumPart, planned: readonly Planned[]): DrumTrack
+/** For each bar of a song (from 0), whether it is a fill bar: a section's last bar before another section, or every eighth bar of a section, but never the song's last bar. */
+export function fillBars(sections: readonly { bars: number }[]): boolean[]
 {
-    const drum = planned.flatMap(({ section, bars }) =>
+    return sections.flatMap(({ bars }, s) =>
     {
-        const played = feelDrum(style, part, section.feel);
-        return bars.map((_, b) => played.drum[b % played.drum.length] ?? "");
+        const last = s === sections.length - 1;
+        return Array.from({ length: bars }, (_, b) => last ? b < bars - 1 && (b + 1) % 8 === 0 : b === bars - 1 || (b + 1) % 8 === 0);
+    });
+}
+
+// A drum track over the whole song: each section plays its bars from its own first bar where the track plays, a fill where one falls, a crash on every chorus's downbeat, and only downbeats in a held last bar.
+function songDrumTrack(style: SongStyle, part: DrumPart, planned: readonly Planned[], stepsPerBar: number): DrumTrack
+{
+    const { fills = [], crash, ending } = style.arrangement ?? {};
+    const silent = ".".repeat(stepsPerBar);
+    const filled = fillBars(planned.map(({ bars }) => ({ bars: bars.length })));
+    let fill = 0;
+    let at = 0;
+    const drum = planned.flatMap(({ section, bars }, s) =>
+    {
+        const own = sectionDrum(style, part, section);
+        const here = plays(style, part.name, section.energy);
+        const next = planned[s + 1];
+        return bars.map((_, b) =>
+        {
+            const index = at++;
+            let bar = here ? own[b % own.length] ?? silent : silent;
+            if (filled[index] && fills.length > 0)
+            {
+                const written = fills[fill % fills.length]?.[part.name];
+                fill++;
+                const entering = b === bars.length - 1 && next !== undefined && plays(style, part.name, next.section.energy);
+                if (written !== undefined && (here || entering)) {bar = written;}
+            }
+            if (part.name === crash && ((section.name === "chorus" && b === 0) || (ending === "hold" && index === filled.length - 1))) {bar = `9${bar.slice(1)}`;}
+            if (ending === "hold" && index === filled.length - 1) {bar = bar.slice(0, 1) + ".".repeat(stepsPerBar - 1);}
+            return bar;
+        });
     });
     return { ...part, drum };
+}
+
+// For each bar of the song, the steps an answer leaves to the lead: each note's first beat (a note held longer leaves the rest of it free).
+function leadBusy(planned: readonly Planned[], melodies: readonly string[], mode: Mode, stepsPerBar: number, beat: number): boolean[][]
+{
+    return planned.flatMap(({ where }, index) => melodyBars(melodies[index] ?? "", mode, where).map(bar =>
+    {
+        const busy = Array.from({ length: stepsPerBar }, () => false);
+        let at = 0;
+        for (const token of bar)
+        {
+            if (token.offset !== null) {busy.fill(true, at, at + Math.min(token.length, beat));}
+            at += token.length;
+        }
+        return busy;
+    }));
+}
+
+// The points of a lane set by energy over the whole song: each section at its energy's value, a pre-chorus moving to the next section's, a fading last section falling to `fade`; a change between sections lands on the section's first bar, 0.01 bar after the one before.
+function energyPoints(values: readonly number[], planned: readonly Planned[], fade: number | null): [number, number][]
+{
+    const points: [number, number][] = [];
+    let bar = 0;
+    planned.forEach(({ section, bars }, s) =>
+    {
+        const start = values[section.energy - 1] ?? 1;
+        const next = planned[s + 1];
+        const end = fade !== null && !next ? fade : section.name === "pre" && next ? values[next.section.energy - 1] ?? start : start;
+        const before = points.at(-1);
+        if (before && before[1] !== start) {before[0] = bar - 0.01;}
+        if (!before || before[1] !== start) {points.push([bar, start]);}
+        bar += bars.length;
+        points.push([bar, end]);
+    });
+    return points;
+}
+
+// The tracks with the arrangement's lanes added, and a level lane falling to nothing across the last section on every track of a song that fades.
+function arrangedLanes(style: SongStyle, planned: readonly Planned[], tracks: readonly Track[]): Track[]
+{
+    const { lanes = [], ending } = style.arrangement ?? {};
+    return tracks.map(track =>
+    {
+        const own = lanes.filter(lane => lane.track === track.name);
+        if (ending === "fade" && !own.some(lane => lane.param === "level")) {own.push({ track: track.name, param: "level", values: [1, 1, 1, 1, 1] });}
+        if (own.length === 0) {return track;}
+        const allowed = laneParams(track);
+        const added = own.map((lane): Lane =>
+        {
+            if (!allowed.includes(lane.param) || track.lanes?.some(entry => entry.param === lane.param)) {throw new Error(`song style ${style.id}: ${track.name} can't take a "${lane.param}" lane`);}
+            return { param: lane.param, points: energyPoints(lane.values, planned, ending === "fade" && lane.param === "level" ? 0 : null) };
+        });
+        return { ...track, lanes: [...track.lanes ?? [], ...added] };
+    });
 }
 
 /** A section's melody bar by bar, each note's offset in semitones above the section's tonic (null for a rest), with its length and marks; throws on a bad degree. */
@@ -292,13 +493,15 @@ export function compileSong(recipe: SongRecipe, blocks: SongBlocks): Score
     if (recipe.tempo < style.tempo[0] || recipe.tempo > style.tempo[1]) {throw new Error(`song style ${style.id} plays at ${String(style.tempo[0])} to ${String(style.tempo[1])} BPM, not ${String(recipe.tempo)}`);}
     checkFeels(style);
     const meter = meters[style.meter];
+    checkArrangement(style, meter.bar);
     const tonic = pitchClass(recipe.key.tonic);
     const planned = plan(form);
     const { melodies, rolled } = songMelodies(recipe, blocks);
-    const tracks: Track[] = [
+    const busy = leadBusy(planned, melodies, form.mode, meter.bar, meter.beat);
+    const tracks = arrangedLanes(style, planned, [
         songLeadTrack(style.lead, planned, melodies, form.mode, tonic),
-        ...style.tracks.map(part => "drum" in part ? songDrumTrack(style, part, planned) : songPatternTrack(style, part, planned, tonic, meter.bar)),
-    ];
+        ...style.tracks.map(part => "drum" in part ? songDrumTrack(style, part, planned, meter.bar) : songPatternTrack(style, part, planned, tonic, meter.bar, busy)),
+    ]);
     let bar = 0;
     const sections = planned.map(({ section, bars }) =>
     {

@@ -6,7 +6,8 @@
 // the root unless the chord is inverted), "3" or "5" (its third or fifth above the root), "C" (the
 // whole chord, each tone and tension in the octave from the track's lowest note), "C1" to "C5" (the
 // first to fifth note of that chord, counting up), "V" (the whole chord voice-led from the track's
-// chord before, see voicing.ts), "_" for a rest, or terms in brackets sounding together, as "[R 5]". A melody's term is a scale degree from 1 to 7, with "#" or "b" in front for a note
+// chord before, see voicing.ts), "A" (a passing note into the next chord's bass: the nearest tone of
+// this chord to it, for a bass that moves), "_" for a rest, or terms in brackets sounding together, as "[R 5]". A melody's term is a scale degree from 1 to 7, with "#" or "b" in front for a note
 // outside the mode. Each "'" after a term lifts it an octave and each "," lowers it. A term may
 // carry note marks after its length (an accent, a glide, a bend, see notation.ts), which pass into
 // the score as written.
@@ -226,17 +227,33 @@ export interface Leading {
     notes: readonly number[] | null;
 }
 
-// The notes of one pattern term over a chord, or null for a rest; a "V" moves `leading` on.
-function voice(body: string, chord: Chord, tonic: number, leading: Leading, where: string): number[] | null
+// The approach note into the next chord's bass: the tone of `chord` (or its bass) nearest that bass but not on it, next to where "B" plays it; on a tie the one that moves off this chord's bass, then the one below.
+function approach(chord: Chord, next: Chord, tonic: number, low: number): number
+{
+    const target = low + ((tonic + next.root + next.bass - low) % 12 + 12) % 12;
+    const members = chordMembers(chord);
+    const rank = (step: number): number => Math.abs(step) * 4 + (((target + step - tonic) % 12 + 12) % 12 === members.bass ? 2 : 0) + (step > 0 ? 1 : 0);
+    let best = 0;
+    for (const pc of [...members.tones, ...members.tensions, members.bass])
+    {
+        const step = ((tonic + pc - target) % 12 + 18) % 12 - 6;
+        if (step !== 0 && (best === 0 || rank(step) < rank(best))) {best = step;}
+    }
+    const note = target + best;
+    return note < low ? note + 12 : note;
+}
+
+// The notes of one pattern term over a chord, or null for a rest; a "V" moves `leading` on, an "A" approaches `next` (the chord itself when there is none).
+function voice(body: string, chord: Chord, tonic: number, leading: Leading, where: string, next: Chord): number[] | null
 {
     const low = leading.register[0];
     if (body.startsWith("[") && body.endsWith("]"))
     {
-        const notes = body.slice(1, -1).trim().split(/\s+/).flatMap(term => voice(term, chord, tonic, leading, where) ?? []);
+        const notes = body.slice(1, -1).trim().split(/\s+/).flatMap(term => voice(term, chord, tonic, leading, where, next) ?? []);
         if (notes.length === 0) {throw new Error(`${where}: "${body}" sounds no note`);}
         return [...new Set(notes)].sort((a, b) => a - b);
     }
-    const [, term, marks] = /^(C[1-5]?|[RB35V_])([',]*)$/.exec(body) ?? [];
+    const [, term, marks] = /^(C[1-5]?|[RB35VA_])([',]*)$/.exec(body) ?? [];
     if (term === undefined || marks === undefined) {throw new Error(`${where}: bad pattern term "${body}"`);}
     if (term === "_") {return null;}
     const lowest = (pc: number): number => low + ((pc - low) % 12 + 12) % 12;
@@ -257,6 +274,7 @@ function voice(body: string, chord: Chord, tonic: number, leading: Leading, wher
         return [nth];
     }
     if (term === "B") {return [lowest(tonic + chord.root + chord.bass) + shift];}
+    if (term === "A") {return [approach(chord, next, tonic, low) + shift];}
     return [lowest(tonic + chord.root) + (term === "3" ? chord.third : term === "5" ? chord.fifth : 0) + shift];
 }
 
@@ -283,8 +301,8 @@ function pieces(at: number, length: number, half: number, split: boolean): (read
     return split && at < half && at + length > half ? [[at, half - at], [half, at + length - half]] : [[at, length]];
 }
 
-/** One bar of a pattern over its one or two chords, or null when a note leaves the register; moves `leading` on only for a bar that fits. */
-export function patternBar(pattern: string, chords: readonly Chord[], tonic: number, part: PatternPart, stepsPerBar: number, leading: Leading): string | null
+/** One bar of a pattern over its one or two chords, or null when a note leaves the register; moves `leading` on only for a bar that fits. An "A" approaches the bar's second chord, or `next` (the next bar's first chord), or with none the bar's own chord. */
+export function patternBar(pattern: string, chords: readonly Chord[], tonic: number, part: PatternPart, stepsPerBar: number, leading: Leading, next?: Chord): string | null
 {
     const trial = { ...leading, register: part.register, shape: part.voicing ?? "close" };
     const half = stepsPerBar / 2;
@@ -298,7 +316,8 @@ export function patternBar(pattern: string, chords: readonly Chord[], tonic: num
         {
             const chord = chords[start >= half ? chords.length - 1 : 0];
             if (!chord) {throw new Error(`${where}: a bar has no chord`);}
-            const notes = voice(token.body, chord, tonic, trial, where);
+            const ahead = start < half && chords.length === 2 ? chords[1] : next;
+            const notes = voice(token.body, chord, tonic, trial, where, ahead ?? chord);
             if (notes?.some(note => note > part.register[1])) {return null;}
             out.push(written(notes, length, pieceMarks(token.marks, piece, parts.length)));
         }
@@ -339,7 +358,7 @@ function patternTrack(parts: Readonly<Record<"A" | "B", PatternPart>>, sections:
         const choices = (section === undefined ? undefined : part.ends?.[section]) ?? (chords.length === 2 ? part.split : undefined) ?? part.patterns;
         for (const pattern of choices)
         {
-            const bar = patternBar(pattern, chords, tonic, part, stepsPerBar, leading);
+            const bar = patternBar(pattern, chords, tonic, part, stepsPerBar, leading, (bars[b + 1] ?? bars[0])?.[0]);
             if (bar !== null) {return bar;}
         }
         throw new Error(`${part.name}: no pattern fits the register in bar ${String(b + 1)}`);

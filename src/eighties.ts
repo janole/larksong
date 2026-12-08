@@ -212,7 +212,7 @@ export const eighties = {
 } satisfies Readonly<Record<string, EightiesVoice>>;
 
 /** The pieces of a drum machine. */
-export type KitPiece = "kick" | "snare" | "clap" | "closedHat" | "openHat" | "lowTom" | "midTom" | "highTom" | "cowbell" | "rimshot" | "shaker";
+export type KitPiece = "kick" | "snare" | "clap" | "closedHat" | "openHat" | "lowTom" | "midTom" | "highTom" | "cowbell" | "rimshot" | "shaker" | "crash";
 
 /** A drum machine: each piece's instrument and the role it plays. */
 export type Kit = Readonly<Record<KitPiece, { role: Role; instrument: Instrument }>>;
@@ -229,7 +229,7 @@ const tom = (note: number, semitones: number, decay: number, level: number): Ins
     ],
 });
 
-/** A LinnDrum-style kit: a punchy kick, a bright snare and clap, crisp hats, deep toms and the little percussion. */
+/** A LinnDrum-style kit: a punchy kick, a bright snare and clap, crisp hats, deep toms, the little percussion and a crash. */
 export const linnDrum: Kit = {
     kick: {
         role: "kick",
@@ -283,9 +283,11 @@ export const linnDrum: Kit = {
         },
     },
     shaker: { role: "perc", instrument: { kind: "hit", level: 0.1, filter: "highpass", frequency: 5000, q: 0.7, attack: 0.01, decay: 0.04 } },
+    // A long wash of bright noise for a section's downbeat.
+    crash: { role: "hat", instrument: { kind: "hit", level: 0.13, filter: "highpass", frequency: 5000, q: 0.5, attack: 0.002, decay: 0.5 } },
 };
 
-/** A CR-78-style kit: a soft round kick, a short snare, thin metallic hats, bongo-like toms, a high cowbell and a rimshot. */
+/** A CR-78-style kit: a soft round kick, a short snare, thin metallic hats, bongo-like toms, a high cowbell, a rimshot and a short cymbal. */
 export const cr78: Kit = {
     kick: {
         role: "kick",
@@ -338,6 +340,7 @@ export const cr78: Kit = {
         },
     },
     shaker: { role: "perc", instrument: { kind: "hit", level: 0.08, filter: "highpass", frequency: 6000, q: 0.7, attack: 0.008, decay: 0.03 } },
+    crash: { role: "hat", instrument: { kind: "hit", level: 0.1, filter: "highpass", frequency: 6500, q: 1, attack: 0.002, decay: 0.3 } },
 };
 
 /** The gated tom fill: one bar of sixteenths falling from the high tom to the low, under a kick on the one, for tracks that send the toms to the gated reverb. */

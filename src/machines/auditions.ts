@@ -96,6 +96,7 @@ const eightiesVoice = (id: string, entry: EightiesVoice, line: Line): WrittenSco
 const grooves: Readonly<Record<"linn" | "cr78", Readonly<Partial<Record<KitPiece, string>>>>> = {
     linn: {
         kick: "9.....7.9.......",
+        crash: "9...............",
         snare: "....9.......9...",
         clap: "............6...",
         closedHat: "7575757575757575",
@@ -106,6 +107,7 @@ const grooves: Readonly<Record<"linn" | "cr78", Readonly<Partial<Record<KitPiece
     },
     cr78: {
         kick: "9.......7.9.....",
+        crash: "9...............",
         snare: "........9.......",
         clap: "............6...",
         closedHat: "6.4.6.4.6.4.6.4.",
@@ -118,9 +120,9 @@ const grooves: Readonly<Record<"linn" | "cr78", Readonly<Partial<Record<KitPiece
     },
 };
 
-const pieces: readonly KitPiece[] = ["kick", "snare", "clap", "closedHat", "openHat", "lowTom", "midTom", "highTom", "cowbell", "rimshot", "shaker"];
+const pieces: readonly KitPiece[] = ["kick", "snare", "clap", "closedHat", "openHat", "lowTom", "midTom", "highTom", "cowbell", "rimshot", "shaker", "crash"];
 const silent = ".".repeat(16);
-const panned: Readonly<Partial<Record<KitPiece, number>>> = { snare: -0.1, clap: -0.15, closedHat: 0.25, openHat: 0.25, lowTom: -0.4, midTom: 0, highTom: 0.4, cowbell: 0.3, rimshot: -0.2, shaker: -0.3 };
+const panned: Readonly<Partial<Record<KitPiece, number>>> = { snare: -0.1, clap: -0.15, closedHat: 0.25, openHat: 0.25, lowTom: -0.4, midTom: 0, highTom: 0.4, cowbell: 0.3, rimshot: -0.2, shaker: -0.3, crash: -0.2 };
 
 // A drum machine with every piece on its own track: the groove three times, then the fill, the toms sent to the gated reverb.
 const drumMachine = (id: string, name: string, drums: Kit, groove: Readonly<Partial<Record<KitPiece, string>>>): WrittenScore =>
