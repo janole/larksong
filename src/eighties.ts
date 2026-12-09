@@ -343,6 +343,21 @@ export const cr78: Kit = {
     crash: { role: "hat", instrument: { kind: "hit", level: 0.1, filter: "highpass", frequency: 6500, q: 1, attack: 0.002, decay: 0.3 } },
 };
 
+/**
+ * A soft cross-stick, first for the night drive's CR-78 verses: the kit's rimshot rings at a pitch
+ * with an inharmonic modulator, which on 2 and 4 through a whole song reads as a cowbell, so this is
+ * a woody click a little lower and quieter, its modulator on the harmonic and dying in a few milliseconds.
+ */
+export const crossStick: Instrument = {
+    kind: "fm",
+    level: 0.13,
+    note: 74,
+    operators: [
+        { ratio: 1, level: 1, decay: 0.022, sustain: 0, release: 0.015 },
+        { ratio: 1, level: 0.9, to: [0], decay: 0.006, sustain: 0, release: 0.006 },
+    ],
+};
+
 /** The gated tom fill: one bar of sixteenths falling from the high tom to the low, under a kick on the one, for tracks that send the toms to the gated reverb. */
 export const gatedTomFill: Readonly<Partial<Record<KitPiece, string>>> = {
     kick: "9...............",

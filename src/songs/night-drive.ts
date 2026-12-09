@@ -3,27 +3,13 @@
 // answering the lead in the choruses, a long build from the pad alone to the last chorus and a
 // held last chord. Five sets of progressions in minor and major, one shape, and a reference song.
 
-import { cr78, eighties, gatedTomFill, linnDrum, tomGatedSend } from "../eighties.ts";
+import { cr78, crossStick, eighties, gatedTomFill, linnDrum, tomGatedSend } from "../eighties.ts";
 import type { RhythmCells } from "../melody.ts";
-import type { Instrument } from "../score.ts";
 import type { SongArrangement, SongForm, SongRecipe, SongStyle } from "../song.ts";
 import type { ShapeSection, SongProgressions } from "./shape.ts";
 import { shapeForm } from "./shape.ts";
 
 const silent = ".".repeat(16);
-
-// A soft cross-stick for the CR-78 verses: the kit's rimshot rings at a pitch with an inharmonic
-// modulator, which on 2 and 4 through a whole song reads as a cowbell, so here a woody click a
-// little lower and quieter, its modulator on the harmonic and dying in a few milliseconds.
-const crossStick: Instrument = {
-    kind: "fm",
-    level: 0.13,
-    note: 74,
-    operators: [
-        { ratio: 1, level: 1, decay: 0.022, sustain: 0, release: 0.015 },
-        { ratio: 1, level: 0.9, to: [0], decay: 0.006, sustain: 0, release: 0.006 },
-    ],
-};
 
 /** Rhythm cells for a slow lead: long notes, breaths and a few short runs into held ones. */
 const cells: RhythmCells = {

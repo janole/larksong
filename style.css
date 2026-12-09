@@ -209,6 +209,19 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 4px; border: 1px solid
 .entry-name input { flex: 1; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--dusk); color: var(--paper); font: inherit; }
 .verdicts-dialog code { font: 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--paper); }
 
+/* The mixer: a row per track. */
+.mixer-kit { display: flex; gap: 10px; align-items: center; margin: 12px 0; color: var(--mist); font-size: 14px; }
+.mixer-dialog select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--dusk); color: var(--paper); font: inherit; font-size: 13px; }
+.mixer-rows { display: grid; gap: 6px; max-height: min(60vh, 520px); margin-bottom: 14px; overflow-y: auto; }
+.mixer-row { display: grid; grid-template-columns: minmax(6rem, 1fr) auto minmax(6rem, 1.4fr) 4.5em minmax(7rem, 1.2fr); gap: 10px; align-items: center; font-size: 14px; }
+.mixer-name small { color: var(--mist); }
+.mixer-row output { color: var(--mist); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.mixer-row input[type="range"] { width: 100%; accent-color: var(--lark); }
+@media (max-width: 560px) {
+    .mixer-row { grid-template-columns: minmax(0, 1fr) auto 4.5em; }
+    .mixer-row input[type="range"], .mixer-row select { grid-column: 1 / -1; }
+}
+
 @media (max-width: 720px) {
     .stage-inner, main { padding-left: 14px; padding-right: 14px; }
     .now { grid-template-columns: auto 1fr; }
@@ -311,6 +324,7 @@ body.console main { max-width: 1400px; padding: 30px 32px 36px; }
 .cs-marks { grid-template-columns: repeat(3, 1fr); }
 .cs-marks .cs-key { height: var(--cs-cap-xl); flex-direction: row; gap: var(--cs-space-3); font-size: var(--cs-text-base); }
 .cs-small { height: var(--cs-cap-sm); font-size: var(--cs-text-sm); }
+.cs-smallrow { display: grid; grid-template-columns: 1fr 1fr; gap: var(--cs-space-6); }
 
 /* The lower deck: an Edit panel (part keys, melody, chords and sliders) over a Style panel. Both show unless
    the window is short (see "The arrangement follows the window"), when its Style and Edit keys switch it. */
@@ -490,7 +504,7 @@ body.console .verdicts-dialog { color-scheme: dark; }
     #workshop .cs-panel-more { display: grid; gap: var(--cs-space-9); align-content: start; }
     #workshop .cs-deck-more { display: flex; }
     #workshop .cs-deck:not([data-panel="style"]) .cs-panel-style, #workshop .cs-deck:not([data-panel="edit"]) .cs-panel-edit, #workshop .cs-deck:not([data-panel="more"]) .cs-panel-more { visibility: hidden; }
-    #workshop .cs-more-mark { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--cs-space-7); align-items: center; }
+    #workshop .cs-more-mark { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--cs-space-7); align-items: center; }
     #workshop .cs-more-mark .cs-small { padding-inline: var(--cs-space-7); }
     #workshop .cs-more-keys .cs-keys { display: flex; margin: 0; }
     #workshop .cs-glass .cs-soft { min-height: var(--cs-hit); }

@@ -17,6 +17,9 @@ import { MachineDial } from "./machine-dial.ts";
 import { defaultMachine, linkHash, machineFromParams, ratingRef, splitRatingRef, stepMachine } from "./machine-switch.ts";
 import { auditions } from "./machines/auditions.ts";
 import { machines, onMachine } from "./machines/index.ts";
+import type { Mix } from "./mix.ts";
+import { applyMix, emptyMix, isEmptyMix, loadMixes, saveMixes } from "./mix.ts";
+import { MixerView } from "./mixer-view.ts";
 import { Player } from "./player.ts";
 import type { Rating, Verdict } from "./ratings.ts";
 import { formatRatings, loadRatings, oneLine, parseRatings, saveRatings, verdicts } from "./ratings.ts";
@@ -50,6 +53,13 @@ function element<T extends HTMLElement>(selector: string, type: new () => T): T
 
 const ui = {
     stage: element(".stage", HTMLElement),
+    openMixer: element("#open-mixer", HTMLButtonElement),
+    wsMixer: element("#ws-mixer", HTMLButtonElement),
+    mixerDialog: element("#mixer-dialog", HTMLDialogElement),
+    mixerTune: element("#mixer-tune", HTMLElement),
+    mixerKit: element("#mixer-kit", HTMLSelectElement),
+    mixerRows: element("#mixer-rows", HTMLElement),
+    resetMixer: element("#reset-mixer", HTMLButtonElement),
     play: element("#play", HTMLButtonElement),
     name: element("#now-name", HTMLElement),
     facts: element("#now-facts", HTMLElement),
@@ -157,6 +167,7 @@ wireCompact(matchMedia(compactQuery), [
     [element("#workshop .cs-marks", HTMLElement), element("#workshop .cs-listening", HTMLElement)],
     [element("#workshop .cs-left", HTMLElement), element("#workshop .cs-more-recipe", HTMLElement)],
     [element("#workshop .cs-remark", HTMLElement), element("#workshop .cs-more-mark", HTMLElement)],
+    [element("#ws-mixer", HTMLElement), element("#workshop .cs-more-mark", HTMLElement)],
     [element("#ws-verdicts", HTMLElement), element("#workshop .cs-more-mark", HTMLElement)],
     [element("#workshop .cs-keys", HTMLElement), element("#workshop .cs-more-keys", HTMLElement)],
 ], compact =>
@@ -170,6 +181,11 @@ for (const entry of machines) {ui.machine.add(new Option(entry.name, entry.id));
 // Each tune on each machine is made once, so the page can tell the one playing by identity.
 const onMachines = new WeakMap<Score, Map<string, Score>>();
 const screen = new ConsoleScreen(element("#ws-roll", HTMLCanvasElement), element("#ws-counter", HTMLCanvasElement), element("#ws-frame", HTMLElement));
+
+// The listener's mix of each tune, by the tune's id, and the tune the mixer shows.
+const mixes = loadMixes();
+let mixing: Score | null = null;
+const mixer = new MixerView(ui.mixerRows, ui.mixerKit, setMix);
 
 /** The workshop's tune or song, whichever it makes now. */
 function workshopTune(): Score | null
@@ -209,6 +225,18 @@ function sounding(score: Score): Score
     return played;
 }
 
+/** A tune's mix, or the empty one. */
+function mixOf(score: Score): Mix
+{
+    return mixes.get(score.id) ?? emptyMix;
+}
+
+/** A tune as the chosen machine plays it (`played`, at the trim it plays at) with the listener's mix. */
+function heard(score: Score, played: Score): Score
+{
+    return applyMix(played, mixOf(score));
+}
+
 /** The reference a tune's verdict is kept under on the chosen machine. */
 function refOf(score: Score): string
 {
@@ -219,7 +247,7 @@ function refOf(score: Score): string
 function startTune(score: Score): void
 {
     if (score.sections) {startSong(score);}
-    else {player.play(sounding(score), score);}
+    else {player.play(heard(score, sounding(score)), score);}
 }
 
 /** Levels a song as the chosen machine plays it, once: its levelling, under way or done, queued after any other. */
@@ -273,7 +301,7 @@ function startSong(score: Score): void
 {
     const played = sounding(score);
     const trim = songTrims.get(played) ?? styleTrims.get(`${played.style}@${machine}`) ?? songTrimGuess;
-    player.play({ ...played, trim }, score);
+    player.play(heard(score, { ...played, trim }), score);
     levelWhilePlaying(score, played);
 }
 
@@ -288,10 +316,10 @@ function applyMachine(id: string): boolean
     {
         // A song keeps the trim it plays at until it is levelled on this machine, in the background.
         const played = sounding(source);
-        player.switchTo({ ...played, trim: songTrims.get(played) ?? player.score?.trim ?? songTrimGuess }, source);
+        player.switchTo(heard(source, { ...played, trim: songTrims.get(played) ?? player.score?.trim ?? songTrimGuess }), source);
         levelWhilePlaying(source, played);
     }
-    else if (source && (library.includes(source) || source === workshopScore)) {player.switchTo(sounding(source), source);}
+    else if (source && (library.includes(source) || source === workshopScore)) {player.switchTo(heard(source, sounding(source)), source);}
     shownInPanel = null;
     if (unratedFirst) {renderTunes();}
     return true;
@@ -480,6 +508,8 @@ function update(): void
     document.body.classList.toggle("has-tune", shown !== null);
     document.body.classList.toggle("playing", playing !== null);
     ui.play.disabled = shown === null;
+    ui.openMixer.disabled = shown === null;
+    ui.wsMixer.disabled = shown === null;
     ui.play.setAttribute("aria-label", playing ? `Stop ${playing.name}` : shown ? `Play ${shown.name}` : "Play");
     if (shown)
     {
@@ -591,6 +621,28 @@ function setRemark(remark: HTMLInputElement): void
 function exportText(): string
 {
     return formatRatings(ratings, library.map(score => score.id), new Date().toISOString().slice(0, 10));
+}
+
+/** Opens the mixer on the tune in hand, as the chosen machine plays it. */
+function openMixer(): void
+{
+    const tune = inHand();
+    if (!tune) {return;}
+    mixing = tune;
+    ui.mixerTune.textContent = `${sounding(tune).name}.`;
+    mixer.show(sounding(tune), mixOf(tune));
+    ui.mixerDialog.showModal();
+}
+
+// Keeps the mixer's tune's new mix and puts it on the tune if it is the one playing.
+function setMix(mix: Mix): void
+{
+    const tune = mixing;
+    if (!tune) {return;}
+    if (isEmptyMix(mix)) {mixes.delete(tune.id);}
+    else {mixes.set(tune.id, mix);}
+    saveMixes(mixes);
+    if (player.source === tune) {player.remix(heard(tune, sounding(tune)));}
 }
 
 function openVerdicts(): void
@@ -950,6 +1002,14 @@ ui.play.addEventListener("click", playOrStop);
 for (const volume of volumes) {volume.addEventListener("input", () => { setVolume(Number(volume.value)); });}
 ui.wsPlay.addEventListener("click", playOrStop);
 ui.wsVerdicts.addEventListener("click", openVerdicts);
+ui.openMixer.addEventListener("click", openMixer);
+ui.wsMixer.addEventListener("click", openMixer);
+ui.resetMixer.addEventListener("click", () =>
+{
+    if (!mixing) {return;}
+    setMix(emptyMix);
+    mixer.show(sounding(mixing), emptyMix);
+});
 ui.search.addEventListener("input", renderTunes);
 for (const button of verdictButtons)
 {
@@ -1040,6 +1100,7 @@ const commonKeys: Readonly<Record<string, () => void>> = {
         if (!remark.disabled) {remark.focus();}
     },
     e: openVerdicts,
+    f: openMixer,
     w: () => { setView(view === "library" ? "workshop" : "library"); },
     l: toggleSongLoop,
     "[": () => { setMachine(stepMachine(machine, -1)); },
@@ -1095,7 +1156,7 @@ function styleKey(key: string): boolean
 function ownKey(event: KeyboardEvent): boolean
 {
     const target = event.target;
-    if (ui.dialog.open || ui.entryDialog.open || target instanceof HTMLTextAreaElement) {return true;}
+    if (ui.dialog.open || ui.entryDialog.open || ui.mixerDialog.open || target instanceof HTMLTextAreaElement) {return true;}
     // A focused slider keeps the keys that move it; the page's letters and digits still work.
     if (target instanceof HTMLInputElement) {return target.type !== "range" || /^(Arrow|Page|Home|End)/.test(event.key);}
     // A focused button answers Enter with its own click (a style key Space too), and a focused select the arrows and letters.

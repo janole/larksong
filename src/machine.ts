@@ -31,8 +31,8 @@ export interface Machine {
     wet?: number;
 }
 
-// A line with every note moved by whole octaves, e.g. "[c4 e4]:2 bb3:2" up one is "[c5 e5]:2 bb4:2".
-function shiftLine(line: string, octaves: number): string
+/** A line with every note moved by whole octaves, e.g. "[c4 e4]:2 bb3:2" up one is "[c5 e5]:2 bb4:2". */
+export function shiftLine(line: string, octaves: number): string
 {
     return line.replaceAll(/\b([a-g][#b]?)(\d)\b/g, (_, name: string, octave: string) => `${name}${String(Number(octave) + octaves)}`);
 }

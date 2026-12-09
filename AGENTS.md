@@ -22,8 +22,10 @@ written test song compiles, its link round-trips and its sections hold, and
 song generator 1 keeps its rules over 200 seeds per song style, every
 song style's arrangement holds over each of its forms in three keys, and
 each synth-pop style's reference song compiles on every machine, and the
-song workshop's dice keep their locks and make songs that compile, and the
-sample pack's manifest pins every recording and covers each pack's range.
+song workshop's dice keep their locks and make songs that compile, the
+sample pack's manifest pins every recording and covers each pack's range, and
+every tune plays in range with each drum machine and each sound the mixer
+offers its tracks.
 
 **No browser tests, for now.** Larksong is private and has one listener, so
 nothing in the gate or CI opens a browser, and agents don't start one either:

@@ -59,6 +59,7 @@
             <div id="styles" class="styles" role="group" aria-label="Show style"></div>
             <div class="tools-side">
                 <button id="unrated-first" class="toggle" type="button" aria-pressed="false" title="Unrated tunes first (U)">Unrated first</button>
+                <button id="open-mixer" class="toggle" type="button" title="Level, mute and swap the sounds of the tune's tracks (F)">Mixer</button>
                 <button id="open-verdicts" class="toggle" type="button" title="Export or import verdicts (E)">Verdicts</button>
                 <input id="search" class="search" type="search" placeholder="Find a tune" aria-label="Find a tune by name, style or key">
             </div>
@@ -90,6 +91,7 @@
             <span><kbd>Y</kbd> <kbd>M</kbd> <kbd>D</kbd> keep, maybe, drop</span>
             <span><kbd>R</kbd> remark</span>
             <span><kbd>U</kbd> unrated first</span>
+            <span><kbd>F</kbd> mixer</span>
             <span><kbd>E</kbd> export or import</span>
             <span><kbd>[</kbd> <kbd>]</kbd> or <kbd>,</kbd> <kbd>.</kbd> machine</span>
             <span><kbd>W</kbd> workshop</span>
@@ -166,7 +168,10 @@
                             <button type="button" class="cs-key" data-verdict="drop" aria-pressed="false" title="Drop (D)"><span class="cs-led"></span>Drop</button>
                         </div>
                         <div class="cs-field cs-remark"><input id="ws-remark" type="text" maxlength="200" placeholder="Remark (R)" aria-label="Remark on this tune" autocomplete="off" spellcheck="false"></div>
-                        <button id="ws-verdicts" type="button" class="cs-key cs-small" title="Export or import verdicts (E)">Verdicts</button>
+                        <div class="cs-smallrow">
+                            <button id="ws-mixer" type="button" class="cs-key cs-small" title="Level, mute and swap the sounds of the tune's tracks (F)">Mixer</button>
+                            <button id="ws-verdicts" type="button" class="cs-key cs-small" title="Export or import verdicts (E)">Verdicts</button>
+                        </div>
                     </div>
                 </div>
 
@@ -237,6 +242,7 @@
                 <span><kbd>C</kbd> copy link</span>
                 <span><kbd>Y</kbd> <kbd>M</kbd> <kbd>D</kbd> keep, maybe, drop</span>
                 <span><kbd>R</kbd> remark</span>
+                <span><kbd>F</kbd> mixer</span>
                 <span><kbd>E</kbd> export or import</span>
                 <span><kbd>[</kbd> <kbd>]</kbd> or <kbd>,</kbd> <kbd>.</kbd> machine</span>
                 <span><kbd>L</kbd> loop songs</span>
@@ -254,6 +260,18 @@
             <div class="dialog-actions">
                 <button id="copy-verdicts" type="button" class="toggle">Copy</button>
                 <button id="import-verdicts" type="button" class="toggle">Import</button>
+                <button value="close" class="toggle">Close</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="mixer-dialog" class="verdicts-dialog mixer-dialog" aria-labelledby="mixer-title">
+        <form method="dialog">
+            <h2 id="mixer-title">Mixer</h2>
+            <p class="facts"><span id="mixer-tune"></span> Levels and mutes are heard at once, a new sound or drum machine from the next bar. The mix is kept for this tune in this browser, on every machine, and plays at the tune's own trim.</p>
+            <label class="mixer-kit">Drum machine <select id="mixer-kit"></select></label>
+            <div id="mixer-rows" class="mixer-rows" role="group" aria-label="Tracks"></div>
+            <div class="dialog-actions">
+                <button id="reset-mixer" type="button" class="toggle">Reset</button>
                 <button value="close" class="toggle">Close</button>
             </div>
         </form>
