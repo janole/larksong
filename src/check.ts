@@ -14,9 +14,9 @@ import { stepOffset } from "./player.ts";
 import type { Progression, Recipe, WrittenMelody } from "./recipe.ts";
 import { compile, progressionBars } from "./recipe.ts";
 import { levels, renderScore } from "./render.ts";
-import type { AnalogInstrument, ChoirInstrument, FmInstrument, Instrument, MalletInstrument, Score, ScoreSection, SidInstrument, StringInstrument, Track, WidthSweep } from "./score.ts";
+import type { AnalogInstrument, ChoirInstrument, FmInstrument, Instrument, MalletInstrument, SampledInstrument, Score, ScoreSection, SidInstrument, StringInstrument, Track, WidthSweep } from "./score.ts";
 import { loudestSection, sectionScore } from "./song.ts";
-import { ranges } from "./voices.ts";
+import { instrumentRange } from "./voices.ts";
 
 /** The RMS every library tune is trimmed to. */
 export const targetRms = 0.065;
@@ -41,7 +41,7 @@ export function outOfRange(score: Score): string[]
     for (const event of compileScore(score).events)
     {
         const track = score.tracks[event.track];
-        const range = track ? ranges[track.instrument.kind] : null;
+        const range = track ? instrumentRange(track.instrument) : null;
         // A drum track's hits carry no note: instrumentProblems checks a pitched drum's fixed one.
         if (!track || !range || "drum" in track) {continue;}
         for (const note of event.notes)
@@ -127,17 +127,26 @@ function choirProblems({ voices = 3 }: ChoirInstrument): string[]
 // What is wrong with a track's fixed note: a pitched drum needs one, and it must be in range.
 function fixedNoteProblems(instrument: Instrument, track: Track): string[]
 {
-    const range = ranges[instrument.kind];
+    const range = instrumentRange(instrument);
     if (!range) {return [];}
     const fixed = instrument.kind === "fm" || instrument.kind === "sid" ? instrument.note : undefined;
     if (fixed === undefined) {return "drum" in track ? [`a drum track's ${instrument.kind} needs a fixed note`] : [];}
     return fixed < range[0] || fixed > range[1] ? [`fixed note ${String(fixed)} is outside ${instrument.kind}'s ${String(range[0])} to ${String(range[1])}`] : [];
 }
 
+// What is wrong with a sampled instrument: its fallback must be synthesized and sound, and a damper's fade positive.
+function sampledProblems({ fallback, release = 0.15 }: SampledInstrument, track: Track): string[]
+{
+    const found = fallback.kind === "sampled" ? ["a sampled fallback, wants a synthesized one"] : settingsProblems(fallback, track).map(problem => `fallback: ${problem}`);
+    if (!(release > 0)) {found.push(`release ${String(release)}, wants more than 0`);}
+    return found;
+}
+
 // What is wrong with one track's instrument settings, beyond its notes' range.
 function settingsProblems(instrument: Instrument, track: Track): string[]
 {
     const found = fixedNoteProblems(instrument, track);
+    if (instrument.kind === "sampled") {found.push(...sampledProblems(instrument, track));}
     if (instrument.kind === "fm") {found.push(...fmProblems(instrument));}
     if (instrument.kind === "analog") {found.push(...analogProblems(instrument));}
     if (instrument.kind === "sid") {found.push(...sidProblems(instrument));}

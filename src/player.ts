@@ -8,6 +8,7 @@ import type { NoteEvent } from "./notation.ts";
 import { compileScore } from "./notation.ts";
 import { productionChain } from "./production.ts";
 import { sequence } from "./random.ts";
+import { loadPacks, scorePacks } from "./samples.ts";
 import type { Chorus, Lane, LaneParam, Score, Track } from "./score.ts";
 import { bendTime, type ChordVoice, type Curve, type NoteShape, voice } from "./voices.ts";
 
@@ -353,6 +354,8 @@ export class Player
         const context = this.context;
         void context.resume();
         this.stop();
+        // The first time, a sample pack loads while the tune starts: its instruments play their fallbacks until it is in.
+        void loadPacks(scorePacks(score));
         const playing = startScore(context, score, this.master, context.currentTime + 0.12, 0, score.sections && !this.songLoop ? 1 : Infinity);
         playing.schedule(context.currentTime + lookAhead);
         this.playing = playing;
@@ -378,6 +381,7 @@ export class Player
             at = current.start + stepOffset(current.score, barStepAfter(current.score, current.start, now + switchMargin));
             this.leaving.push({ playing: current, until: at });
         }
+        void loadPacks(scorePacks(score));
         // A score still waiting for its bar never sounds: it is muted before its first note.
         current.stop(at);
         const next = startScore(context, score, this.master, current.start, barStepAfter(current.score, current.start, at), current.passes);
