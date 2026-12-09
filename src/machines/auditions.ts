@@ -3,6 +3,8 @@
 
 import type { EightiesVoice, Kit, KitPiece } from "../eighties.ts";
 import { cr78, eighties, gatedTomFill, linnDrum, tomGatedSend } from "../eighties.ts";
+import type { ModelledVoice } from "../modelled.ts";
+import { modelled } from "../modelled.ts";
 import type { Instrument, Score, Track, WrittenScore } from "../score.ts";
 import { c64 } from "./c64.ts";
 import { dx7 } from "./dx7.ts";
@@ -49,6 +51,7 @@ const kitBars = {
 const voiceKinds = {
     machine: { style: "machine voice", blurb: "a voice the machines play tunes with" },
     eighties: { style: "1980s voice", blurb: "a 1980s voice for the song styles" },
+    modelled: { style: "modelled voice", blurb: "a modelled acoustic voice, made with no recordings" },
 };
 
 function audition(id: string, name: string, tracks: readonly Track[], kind: keyof typeof voiceKinds = "machine"): WrittenScore
@@ -91,6 +94,10 @@ const eightiesVoice = (id: string, entry: EightiesVoice, line: Line): WrittenSco
         ...entry.chorus ? { chorus: entry.chorus } : {},
         ...entry.glide === undefined ? {} : { glide: entry.glide },
     }], "eighties");
+
+// A modelled voice on a line in its range, on its own role.
+const modelledVoice = (id: string, entry: ModelledVoice, line: Line): WrittenScore =>
+    audition(id, entry.name, [{ name: entry.name, instrument: entry.instrument, line: lines[line], ...sends[line], role: entry.role }], "modelled");
 
 // Three bars of a groove per drum machine and the gated tom fill in the fourth.
 const grooves: Readonly<Record<"linn" | "cr78", Readonly<Partial<Record<KitPiece, string>>>>> = {
@@ -158,6 +165,27 @@ export const eightiesAuditions = {
     cr78: "cr78-drums",
 } as const satisfies Readonly<Record<keyof typeof eighties | "linnDrum" | "cr78", string>>;
 
+/** The audition id of each modelled voice, and the line it plays there. */
+export const modelledAuditions = {
+    harp: { id: "modelled-harp", line: "mallet" },
+    nylon: { id: "modelled-nylon", line: "chords" },
+    steel: { id: "modelled-steel", line: "chords" },
+    koto: { id: "modelled-koto", line: "lead" },
+    harpsichord: { id: "modelled-harpsichord", line: "chords" },
+    upright: { id: "modelled-upright", line: "bass" },
+    marimba: { id: "modelled-marimba", line: "mallet" },
+    vibraphone: { id: "modelled-vibraphone", line: "lead" },
+    kalimba: { id: "modelled-kalimba", line: "mallet" },
+    glockenspiel: { id: "modelled-glockenspiel", line: "bells" },
+    tubularBells: { id: "modelled-tubular-bells", line: "bells" },
+    musicBox: { id: "modelled-music-box", line: "lead" },
+    piano: { id: "modelled-piano", line: "chords" },
+    choirAh: { id: "modelled-choir-ah", line: "held" },
+    choirOh: { id: "modelled-choir-oh", line: "held" },
+    choirOo: { id: "modelled-choir-oo", line: "held" },
+    breathyFlute: { id: "modelled-breathy-flute", line: "lead" },
+} as const satisfies Readonly<Record<keyof typeof modelled, { id: string; line: Line }>>;
+
 const written: readonly WrittenScore[] = [
     voice("dx7-lead", "DX7 · Lead", dx7.lead, "lead"),
     voice("dx7-epiano", "DX7 · E-piano", dx7.epiano, "chords"),
@@ -192,6 +220,7 @@ const written: readonly WrittenScore[] = [
     eightiesVoice(eightiesAuditions.squareLead, eighties.squareLead, "lead"),
     drumMachine(eightiesAuditions.linnDrum, "LinnDrum-style kit", linnDrum, grooves.linn),
     drumMachine(eightiesAuditions.cr78, "CR-78-style kit", cr78, grooves.cr78),
+    ...(Object.keys(modelled) as (keyof typeof modelled)[]).map(key => modelledVoice(modelledAuditions[key].id, modelled[key], modelledAuditions[key].line)),
 ];
 
 /** One audition per machine voice, each at its measured trim (1 until levelled). */

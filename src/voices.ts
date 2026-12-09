@@ -3,7 +3,7 @@
 // has rung out. Nothing here is random at play time, so a score sounds the same on every run.
 
 import { sequence } from "./random.ts";
-import type { AnalogInstrument, Filter, FluteInstrument, FmInstrument, HitInstrument, Instrument, PadInstrument, PluckInstrument, PulseInstrument, SidInstrument, StruckInstrument, SubInstrument, Sweep, ThumpInstrument, TriangleInstrument, WidthSweep } from "./score.ts";
+import type { AnalogInstrument, ChoirInstrument, Filter, FluteInstrument, FmInstrument, HitInstrument, Instrument, MalletInstrument, PadInstrument, PianoInstrument, PluckInstrument, PulseInstrument, SidInstrument, StringInstrument, StruckInstrument, SubInstrument, Sweep, ThumpInstrument, TriangleInstrument, Vowel, WidthSweep } from "./score.ts";
 
 /** A curve over audio time: [time, value] points with straight lines between, held after the last. */
 export type Curve = readonly (readonly [time: number, value: number])[];
@@ -38,6 +38,10 @@ export const ranges: Readonly<Record<Instrument["kind"], NoteRange | null>> = {
     flute: [60, 96], // c4 to c7
     struck: [40, 96], // e2 to c7: higher partials pass 14 kHz and drop out
     pluck: [28, 93], // e1 to a6: above that the string's period is too few samples to tune well
+    string: [28, 93], // e1 to a6, as the pluck
+    mallet: [36, 100], // c2 to e7: higher, the upper modes pass 14 kHz and drop out
+    piano: [24, 96], // c1 to c7
+    choir: [36, 84], // c2 to c6: a bass section down to an alto line
     pad: [36, 79], // c2 to g5
     sub: [24, 55], // c1 to g3
     thump: null,
@@ -103,12 +107,28 @@ function steppedNoise(sampleRate: number): AudioBuffer
     return buffer;
 }
 
+// Cancels the partials of a string's first period that have a node at `position` (a comb on the
+// burst), and returns the sum of what is left.
+function pluckAt(data: Float32Array, period: number, position: number): number
+{
+    const burst = data.slice(0, period);
+    const gap = Math.max(1, Math.round(position * period));
+    let sum = 0;
+    for (let i = 0; i < period; i++)
+    {
+        data[i] = (burst[i] ?? 0) - (burst[(i - gap + period) % period] ?? 0);
+        sum += data[i] ?? 0;
+    }
+    return sum;
+}
+
 // A plucked string (Karplus-Strong): a burst of noise one period long, fed back through an
 // averaging filter so the high partials die first. Rendered a little flat and played back faster
-// to land on the pitch.
-function pluckedString(sampleRate: number, note: number, bright: number, ring: number): PluckedString
+// to land on the pitch. A pluck `position` (a share of the string from the bridge) cancels the
+// partials that have a node there, as a comb on the first burst.
+function pluckedString(sampleRate: number, note: number, bright: number, ring: number, position = 0): PluckedString
 {
-    const key = `${String(sampleRate)}:${String(note)}:${String(bright)}:${String(ring)}`;
+    const key = `${String(sampleRate)}:${String(note)}:${String(bright)}:${String(ring)}:${String(position)}`;
     const known = strings.get(key);
     if (known) {return known;}
     const period = Math.max(2, Math.round(sampleRate / hertz(note)));
@@ -125,6 +145,7 @@ function pluckedString(sampleRate: number, note: number, bright: number, ring: n
         data[i] = smooth;
         mean += smooth;
     }
+    if (position > 0) {mean = pluckAt(data, period, position);}
     mean /= period;
     for (let i = 0; i < period; i++) {data[i] = (data[i] ?? 0) - mean;}
     for (let i = period; i < length; i++) {data[i] = loss * 0.5 * ((data[i - period] ?? 0) + (data[i - period + 1] ?? 0));}
@@ -255,6 +276,26 @@ function vibrato(context: BaseAudioContext, oscillator: OscillatorNode, time: nu
     tone(context, "sine", rate, time, end, depth);
 }
 
+// Noise that lasts from `time` to `end` however long that is, looping the buffer.
+function steadyNoise(context: BaseAudioContext, time: number, end: number, to: AudioNode): void
+{
+    const source = new AudioBufferSourceNode(context, { buffer: noiseBuffer(context.sampleRate), loop: true });
+    source.connect(to);
+    source.start(time, time * 0.37 % 1.5);
+    source.stop(end);
+}
+
+// An unsteady drift of `cents` either way: two slow sines at rates that never line up.
+function drift(context: BaseAudioContext, oscillator: OscillatorNode, time: number, end: number, cents: number): void
+{
+    for (const rate of [0.9, 1.7])
+    {
+        const depth = new GainNode(context, { gain: cents / 2 });
+        depth.connect(oscillator.detune);
+        tone(context, "sine", rate, time, end, depth);
+    }
+}
+
 // How a bend up into a note takes, the fall at its end and the late vibrato.
 const bendSeconds = 0.12;
 const fallSeconds = 0.2;
@@ -344,12 +385,21 @@ function triangle({ level }: TriangleInstrument): Voice
 
 function flute(settings: FluteInstrument): Voice
 {
-    const { level, harmonics = [1, 0.32, 0.1, 0.04], breath = 0.05, vibrato: cents = 9 } = settings;
+    const { level, harmonics = [1, 0.32, 0.1, 0.04], breath = 0.05, vibrato: cents = 9, air = 0, wobble = 0 } = settings;
     return (context, out, time, note, seconds, velocity, shape) =>
     {
         const { gain, end } = envelope(context, out, time, seconds, level * velocity, { attack: 0.05, decay: 0.25, sustain: 0.85, release: 0.06 });
         const oscillator = tone(context, wave(context, harmonics), hertz(note), time, end, gain, 0, pitchBend(context, time, seconds, end, shape));
         vibrato(context, oscillator, time, end, cents, 5, 0.25);
+        if (wobble) {drift(context, oscillator, time, end, wobble);}
+        if (air)
+        {
+            const blow = new GainNode(context, { gain: air });
+            blow.connect(gain);
+            const band = new BiquadFilterNode(context, { type: "bandpass", frequency: Math.min(8000, hertz(note) * 2), Q: 1.5 });
+            band.connect(blow);
+            steadyNoise(context, time, end, band);
+        }
         if (!breath) {return;}
         const puff = envelope(context, out, time, 0.05, level * velocity * breath * 4, { attack: 0.02, decay: 0.05, sustain: 0.25, release: 0.05 });
         const band = new BiquadFilterNode(context, { type: "bandpass", frequency: Math.min(6000, hertz(note) * 2.5), Q: 1.2 });
@@ -393,6 +443,175 @@ function pluck(settings: PluckInstrument): Voice
         pitchBend(context, time, seconds, time + (damp ? seconds + 0.5 : buffer.duration / rate * 1.3), shape)?.connect(source.detune);
         source.start(time);
         if (damp) {source.stop(time + seconds + 0.5);}
+    };
+}
+
+// How much longer a string or bar rings than at middle C: half as long two octaves up, twice two down.
+const ringScale = (note: number): number => 2 ** (-(note - 60) / 24);
+
+function plucked(settings: StringInstrument): Voice
+{
+    const { level, bright = 0.6, ring = 2, position = 0.2, body, damp = false } = settings;
+    return (context, out, time, note, seconds, velocity, shape) =>
+    {
+        const { buffer, rate } = pluckedString(context.sampleRate, note, bright, ring * ringScale(note), position);
+        const gain = new GainNode(context, { gain: level * velocity });
+        gain.connect(out);
+        if (damp) {gain.gain.setTargetAtTime(0, time + seconds, 0.05);}
+        let into: AudioNode = gain;
+        if (body)
+        {
+            // The body's two resonances: the air in it, and its top an octave and a fifth up.
+            for (const [frequency, q, boost] of [[body * 3, 2, 4], [body, 1.4, 6]] as const)
+            {
+                const peak = new BiquadFilterNode(context, { type: "peaking", frequency, Q: q, gain: boost });
+                peak.connect(into);
+                into = peak;
+            }
+        }
+        const source = new AudioBufferSourceNode(context, { buffer, playbackRate: rate });
+        source.connect(into);
+        const end = time + (damp ? seconds + 0.5 : buffer.duration / rate * 1.3);
+        pitchBend(context, time, seconds, end, shape)?.connect(source.detune);
+        source.start(time);
+        if (damp) {source.stop(end);}
+    };
+}
+
+function mallet(settings: MalletInstrument): Voice
+{
+    const { level, modes, hardness = 0.5, tremolo, damp = false } = settings;
+    return (context, out, time, note, seconds, velocity, shape) =>
+    {
+        const scale = ringScale(note);
+        const longest = Math.max(...modes.map(([, , decay]) => decay)) * scale;
+        const end = damp ? time + seconds + 0.4 : time + longest * 8 + 0.05;
+        let into: AudioNode = out;
+        if (tremolo)
+        {
+            const swing = new GainNode(context, { gain: 1 - tremolo.depth / 2 });
+            swing.connect(out);
+            const depth = new GainNode(context, { gain: tremolo.depth / 2 });
+            depth.connect(swing.gain);
+            tone(context, "sine", tremolo.rate, time, end, depth);
+            into = swing;
+        }
+        const bus = new GainNode(context, { gain: level * velocity });
+        bus.connect(into);
+        if (damp) {bus.gain.setTargetAtTime(0, time + seconds, 0.06);}
+        const bend = pitchBend(context, time, seconds, end, shape);
+        // A harder mallet, or a harder strike, brings up the upper modes against the first.
+        const strike = hardness * (0.5 + 0.5 * velocity);
+        modes.forEach(([ratio, amount, decay], index) =>
+        {
+            const frequency = hertz(note) * ratio;
+            if (frequency > 14_000) {return;}
+            const lift = index === 0 ? 1 : 0.3 + 1.4 * strike;
+            const gain = new GainNode(context, { gain: 0 });
+            gain.connect(bus);
+            gain.gain.setValueAtTime(0, time);
+            gain.gain.linearRampToValueAtTime(amount * lift, time + 0.002);
+            gain.gain.setTargetAtTime(0, time + 0.003, decay * scale);
+            tone(context, "sine", frequency, time, Math.min(end, time + decay * scale * 8 + 0.05), gain, 0, bend);
+        });
+        // The mallet's click: a few milliseconds of noise, brighter and shorter for a harder head.
+        const click = new GainNode(context, { gain: 0 });
+        click.connect(bus);
+        click.gain.setValueAtTime(0, time);
+        click.gain.linearRampToValueAtTime(0.5 * strike, time + 0.0005);
+        click.gain.setTargetAtTime(0, time + 0.001, 0.003 + 0.006 * (1 - hardness));
+        const band = new BiquadFilterNode(context, { type: "bandpass", frequency: Math.min(9000, hertz(note) * (2 + 6 * strike)), Q: 0.8 });
+        band.connect(click);
+        noise(context, time, 0.06, band);
+    };
+}
+
+// The most partials a piano note has; fewer in the treble, where they pass 12 kHz.
+const pianoPartials = 12;
+
+function piano(settings: PianoInstrument): Voice
+{
+    const { level, bright = 0.5, decay = 3, detune = 1.5, stretch = 0.0004, pedal = false } = settings;
+    return (context, out, time, note, seconds, velocity, shape) =>
+    {
+        const base = hertz(note);
+        const tail = Math.min(6, decay * ringScale(note));
+        // Treble strings are shorter and stiffer, so their partials stretch further.
+        const stiffness = stretch * 2 ** ((note - 60) / 18);
+        const damper = time + Math.max(seconds, 0.05);
+        const end = pedal ? time + tail * 5 : Math.min(time + tail * 5, damper + 0.6);
+        const bus = new GainNode(context, { gain: level * velocity });
+        bus.connect(out);
+        if (!pedal) {bus.gain.setTargetAtTime(0, damper, 0.07);}
+        const bend = pitchBend(context, time, seconds, end, shape);
+        // Softer notes are darker: the partials fall away faster with their number.
+        const tilt = 2.2 - 1.6 * bright * (0.4 + 0.6 * velocity);
+        for (let k = 1; k <= pianoPartials; k++)
+        {
+            const frequency = k * base * Math.sqrt(1 + stiffness * k * k);
+            if (frequency > 12_000) {break;}
+            const amount = 0.5 / k ** tilt;
+            const slow = tail / (1 + 0.25 * (k - 1));
+            // The first fall is quick, as the string's energy leaves through the bridge; the rest lingers.
+            const quick = slow * 0.12;
+            const gain = new GainNode(context, { gain: 0 });
+            gain.connect(bus);
+            gain.gain.setValueAtTime(0, time);
+            gain.gain.linearRampToValueAtTime(amount, time + 0.003);
+            gain.gain.setTargetAtTime(amount * 0.35, time + 0.003, quick);
+            gain.gain.setTargetAtTime(0, time + 0.003 + quick * 3, slow);
+            const stop = Math.min(end, time + slow * 7 + 0.05);
+            tone(context, "sine", frequency, time, stop, gain, -detune / 2, bend);
+            tone(context, "sine", frequency, time, stop, gain, detune / 2, bend);
+        }
+        const knock = new GainNode(context, { gain: 0 });
+        knock.connect(bus);
+        knock.gain.setValueAtTime(0, time);
+        knock.gain.linearRampToValueAtTime(0.2 * velocity, time + 0.001);
+        knock.gain.setTargetAtTime(0, time + 0.002, 0.008);
+        const felt = new BiquadFilterNode(context, { type: "lowpass", frequency: Math.min(5000, base * 4), Q: 0.7 });
+        felt.connect(knock);
+        noise(context, time, 0.08, felt);
+    };
+}
+
+// Each vowel's first three formants: centre in hertz, level in dB and bandwidth in hertz, an alto's.
+const formants: Readonly<Record<Vowel, readonly (readonly [hertz: number, decibels: number, width: number])[]>> = {
+    ah: [[800, 0, 80], [1150, -4, 90], [2800, -20, 120]],
+    oh: [[450, 0, 70], [800, -9, 80], [2830, -16, 100]],
+    oo: [[325, 0, 50], [700, -12, 60], [2530, -30, 170]],
+};
+
+// The formant filters pass a narrow band of a broad source; this brings the level back up.
+const formantGain = 4;
+
+function choir(settings: ChoirInstrument): Voice
+{
+    const { level, vowel, voices: singers = 3, breath = 0.05, attack = 0.15, release = 0.3 } = settings;
+    return (context, out, time, note, seconds, velocity, shape) =>
+    {
+        const { gain, end } = envelope(context, out, time, seconds, level * velocity, { attack, decay: 0.4, sustain: 0.9, release });
+        const mix = new GainNode(context, { gain: 1 / singers });
+        for (const [frequency, decibels, width] of formants[vowel])
+        {
+            const band = new BiquadFilterNode(context, { type: "bandpass", frequency, Q: frequency / width });
+            const amount = new GainNode(context, { gain: formantGain * 10 ** (decibels / 20) });
+            mix.connect(band).connect(amount).connect(gain);
+        }
+        const bend = pitchBend(context, time, seconds, end, shape);
+        for (let singer = 0; singer < singers; singer++)
+        {
+            // Spread a few cents apart, each with a vibrato of its own speed.
+            const cents = singers === 1 ? 0 : (singer / (singers - 1) - 0.5) * 16;
+            const oscillator = tone(context, "sawtooth", hertz(note), time, end, mix, cents, bend);
+            vibrato(context, oscillator, time, end, 12, 4.8 + singer * 0.37, 0.2);
+        }
+        if (breath)
+        {
+            const puff = new GainNode(context, { gain: breath * singers });
+            puff.connect(mix);
+            steadyNoise(context, time, end, puff);
+        }
     };
 }
 
@@ -716,6 +935,10 @@ export function voice(instrument: Instrument): ChordVoice
         case "flute": return together(flute(instrument));
         case "struck": return together(struck(instrument));
         case "pluck": return together(pluck(instrument));
+        case "string": return together(plucked(instrument));
+        case "mallet": return together(mallet(instrument));
+        case "piano": return together(piano(instrument));
+        case "choir": return together(choir(instrument));
         case "pad": return together(pad(instrument));
         case "sub": return together(sub(instrument));
         case "thump": return together(thump(instrument));

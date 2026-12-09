@@ -37,6 +37,10 @@ export interface FluteInstrument {
     breath?: number;
     /** Vibrato depth in cents; 9 by default. */
     vibrato?: number;
+    /** Breath noise that sounds through the whole note, through a band around the pitch, as a share of the level; none by default. */
+    air?: number;
+    /** A slow, unsteady drift of the pitch, in cents either way; none by default. */
+    wobble?: number;
 }
 
 /** Struck metal (a bell, a music box): partials that die at different speeds and ring past the note's end. */
@@ -56,6 +60,69 @@ export interface PluckInstrument {
     ring?: number;
     /** Stop the string at the note's end (pizzicato, bass) instead of letting it ring; false by default. */
     damp?: boolean;
+}
+
+/** A modelled plucked string (Karplus-Strong) with a pluck position and a body: harp, guitar, koto, harpsichord. */
+export interface StringInstrument {
+    kind: "string";
+    level: number;
+    /** How much of the high end the pluck starts with, 0 to 1; 0.6 by default. */
+    bright?: number;
+    /** Seconds to fall by 60 dB at middle C; lower strings ring longer and higher ones shorter. 2 by default. */
+    ring?: number;
+    /** Where the string is plucked, as a share of its length from the bridge, 0.02 to 0.5: near the bridge is thin and bright, the middle hollow; 0.2 by default. */
+    position?: number;
+    /** The main resonance of the instrument's body in hertz, with a second an octave and a fifth up; none by default. */
+    body?: number;
+    /** Stop the string at the note's end instead of letting it ring; false by default. */
+    damp?: boolean;
+}
+
+/** A modal mallet instrument (marimba, vibraphone, kalimba, glockenspiel, tubular bells, a music box): tuned modes struck by a mallet's click; harder or louder strikes bring up the upper modes. */
+export interface MalletInstrument {
+    kind: "mallet";
+    level: number;
+    /** The modes at middle C: each one's frequency ratio to the note, level and decay time constant in seconds; higher notes die faster. */
+    modes: readonly Overtone[];
+    /** How hard the mallet is, 0 (soft yarn) to 1 (brass): the click's level and brightness, and how much the upper modes sound; 0.5 by default. */
+    hardness?: number;
+    /** A motor tremolo, as on a vibraphone: the level swings by `depth` (0 to 1) at `rate` hertz; none by default. */
+    tremolo?: { rate: number; depth: number };
+    /** Stop the bar at the note's end, as a damper pedal lifted; false by default (it rings out). */
+    damp?: boolean;
+}
+
+/** A modelled piano: a hammer's knock, partials stretched a little sharp, each dying at its own speed after a quicker first fall, on two slightly detuned strings. */
+export interface PianoInstrument {
+    kind: "piano";
+    level: number;
+    /** How bright the tone is at full velocity, 0 to 1; softer notes are darker. 0.5 by default. */
+    bright?: number;
+    /** The slow fall's time constant in seconds at middle C, lower notes longer; 3 by default. */
+    decay?: number;
+    /** The detune between a note's two strings in cents, which makes them beat; 1.5 by default. */
+    detune?: number;
+    /** The inharmonicity that stretches the partials sharp at middle C, more in the treble; 0.0004 by default. */
+    stretch?: number;
+    /** Hold the sustain pedal: notes ring past their end; false by default (the damper falls at the note's end). */
+    pedal?: boolean;
+}
+
+/** The vowels a choir voice sings. */
+export type Vowel = "ah" | "oh" | "oo";
+
+/** Choir voices: detuned sawtooths through the formant filters of a sung vowel, with a slow vibrato. */
+export interface ChoirInstrument {
+    kind: "choir";
+    level: number;
+    vowel: Vowel;
+    /** Singers per note, 1 to 4, a little apart in pitch; 3 by default. */
+    voices?: number;
+    /** Breath noise through the same formants, as a share; 0.05 by default. */
+    breath?: number;
+    /** Attack 0.15 s and release 0.3 s by default. */
+    attack?: number;
+    release?: number;
 }
 
 /** Two detuned oscillators behind a lowpass, swelling in. */
@@ -240,6 +307,10 @@ export type Instrument =
     | FluteInstrument
     | StruckInstrument
     | PluckInstrument
+    | StringInstrument
+    | MalletInstrument
+    | PianoInstrument
+    | ChoirInstrument
     | PadInstrument
     | SubInstrument
     | ThumpInstrument
