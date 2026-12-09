@@ -8,13 +8,14 @@ import { c64Machine } from "./c64.ts";
 import { dx7Machine } from "./dx7.ts";
 import { genesisMachine } from "./genesis.ts";
 import { junoMachine } from "./juno.ts";
+import { parlourMachine } from "./parlour.ts";
 import trimData from "./tune-trims.json" with { type: "json" };
 
 /** The tune as written: no parts, so every track keeps its own instrument. */
 const original: Machine = { id: "original", name: "Original", blurb: "the tune as written.", parts: {} };
 
 /** Every machine, the original first and the default. */
-export const machines: readonly Machine[] = [original, dx7Machine, junoMachine, genesisMachine, c64Machine];
+export const machines: readonly Machine[] = [original, dx7Machine, junoMachine, genesisMachine, c64Machine, parlourMachine];
 
 /** Per machine, per library tune, as `larksong.level()` measures them in the page, never set by hand. */
 export const machineTrims: Readonly<Partial<Record<string, Readonly<Partial<Record<string, number>>>>>> = trimData;

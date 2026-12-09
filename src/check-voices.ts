@@ -1,7 +1,8 @@
-// The 1980s voice checks: every voice declares a range inside its kind's and has an audition on its
-// own role that keeps to that range, every drum machine's audition plays each piece on its role and
-// ends on the gated tom fill, and every voice and kit plays every library tune on its role, in range
-// (moved by whole octaves towards its own, as a machine would) and soundly set up.
+// The 1980s and modelled voice checks: every voice declares a range inside its kind's and has an
+// audition on its own role that keeps to that range, every drum machine's audition plays each piece
+// on its role and ends on the gated tom fill, every voice and kit plays every library tune on its
+// role, in range (moved by whole octaves towards its own, as a machine would) and soundly set up,
+// and every modelled kind has a voice and is offered by the Parlour.
 
 import { instrumentProblems, outOfRange } from "./check.ts";
 import type { Kit, KitPiece } from "./eighties.ts";
@@ -9,26 +10,44 @@ import { cr78, eighties, linnDrum } from "./eighties.ts";
 import { library } from "./library/index.ts";
 import type { Machine, MachinePart } from "./machine.ts";
 import { playOn } from "./machine.ts";
-import { auditions, eightiesAuditions } from "./machines/auditions.ts";
+import { auditions, eightiesAuditions, modelledAuditions } from "./machines/auditions.ts";
+import { parlourMachine } from "./machines/parlour.ts";
+import type { ModelledVoice } from "./modelled.ts";
+import { modelled } from "./modelled.ts";
 import { compileScore } from "./notation.ts";
 import { effectsOn } from "./production.ts";
-import type { Role, Score } from "./score.ts";
+import type { Instrument, Role, Score } from "./score.ts";
 import type { NoteRange } from "./voices.ts";
 import { ranges } from "./voices.ts";
+
+// A pitched voice as these checks see it: its name, role, range and instrument, and its audition's id.
+interface Checked extends ModelledVoice {
+    key: string;
+    audition: string;
+}
+
+// Every pitched 1980s and modelled voice.
+const checked: readonly Checked[] = [
+    ...Object.entries(eighties).map(([key, entry]) => ({ ...entry, key, audition: eightiesAuditions[key as keyof typeof eighties] })),
+    ...Object.entries(modelled).map(([key, entry]) => ({ ...entry, key, audition: modelledAuditions[key as keyof typeof modelled].id })),
+];
+
+// The kinds made for the modelled voices.
+const modelledKinds: readonly Instrument["kind"][] = ["string", "mallet", "piano", "choir"];
 
 // A pitched voice: its declared range against its kind's, and its audition on its role, in that range.
 function voiceProblems(): string[]
 {
     const problems: string[] = [];
-    for (const [key, entry] of Object.entries(eighties) as [keyof typeof eighties, (typeof eighties)[keyof typeof eighties]][])
+    for (const { key, audition, ...entry } of checked)
     {
         const [low, high] = entry.range;
         const kind = ranges[entry.instrument.kind];
         if (!(low < high)) {problems.push(`${key}: range ${String(low)} to ${String(high)} is empty`);}
         if (!kind || low < kind[0] || high > kind[1]) {problems.push(`${key}: range ${String(low)} to ${String(high)} leaves ${entry.instrument.kind}'s ${kind ? `${String(kind[0])} to ${String(kind[1])}` : "(unpitched)"}`);}
-        const score = auditions.find(candidate => candidate.id === eightiesAuditions[key]);
+        const score = auditions.find(candidate => candidate.id === audition);
         const track = score?.tracks[0];
-        if (!score || !track || score.tracks.length !== 1) {problems.push(`${key}: no audition ${eightiesAuditions[key]} with one track`); continue;}
+        if (!score || !track || score.tracks.length !== 1) {problems.push(`${key}: no audition ${audition} with one track`); continue;}
         if (track.role !== entry.role || track.instrument !== entry.instrument) {problems.push(`${key}: its audition plays ${track.role}, wants ${entry.role} with its own instrument`);}
         const notes = compileScore(score).events.flatMap(event => event.notes);
         const outside = notes.filter(note => note < low || note > high);
@@ -72,10 +91,10 @@ function bestOctave(tune: Score, role: Role, range: NoteRange): number
 // Each pitched voice alone on its role, moved by octaves into its range, and each kit's first piece on every drum role, for a tune.
 function rolePlayers(tune: Score): Machine[]
 {
-    const voices = Object.entries(eighties).map(([key, entry]): Machine =>
+    const voices = checked.map((entry): Machine =>
     {
         const octave = bestOctave(tune, entry.role, entry.range);
-        return { id: `eighties-${key}`, name: key, blurb: "one 1980s voice on its role.", parts: { [entry.role]: { instrument: entry.instrument, ...octave ? { octave } : {} } } };
+        return { id: `voice-${entry.key}`, name: entry.key, blurb: "one voice on its role.", parts: { [entry.role]: { instrument: entry.instrument, ...octave ? { octave } : {} } } };
     });
     const kits = Object.entries({ linnDrum, cr78 }).map(([name, kit]): Machine =>
     {
@@ -103,11 +122,22 @@ function roleProblems(): { problems: string[]; scores: number }
     return { problems, scores };
 }
 
-/** The 1980s voice checks as messages, and a line to print. */
+// Every modelled kind has a modelled voice and is offered by the Parlour.
+function modelledKindProblems(): string[]
+{
+    const voiced = new Set<Instrument["kind"]>(Object.values(modelled).map(entry => entry.instrument.kind));
+    const offered = new Set<Instrument["kind"]>(Object.values(parlourMachine.parts).map(part => part.instrument.kind));
+    return modelledKinds.flatMap(kind => [
+        ...voiced.has(kind) ? [] : [`${kind}: no modelled voice plays it`],
+        ...offered.has(kind) ? [] : [`${kind}: the Parlour offers no voice of it`],
+    ]);
+}
+
+/** The 1980s and modelled voice checks as messages, and a line to print. */
 export function voicesCheck(): { problems: string[]; line: string }
 {
     const roles = roleProblems();
-    const problems = [...voiceProblems(), ...kitProblems(eightiesAuditions.linnDrum, linnDrum), ...kitProblems(eightiesAuditions.cr78, cr78), ...roles.problems];
-    const line = `1980s voices: ${String(Object.keys(eighties).length)} pitched voices declare a range inside their kind's and have an audition on their role within it; 2 drum machines play every piece on its role and end on a gated tom fill; ${String(roles.scores)} library tunes with each voice (moved by octaves into its range, as a machine would) or kit on its roles compile in range`;
+    const problems = [...voiceProblems(), ...kitProblems(eightiesAuditions.linnDrum, linnDrum), ...kitProblems(eightiesAuditions.cr78, cr78), ...modelledKindProblems(), ...roles.problems];
+    const line = `Voices: ${String(Object.keys(eighties).length)} pitched 1980s and ${String(Object.keys(modelled).length)} modelled voices declare a range inside their kind's and have an audition on their role within it; 2 drum machines play every piece on its role and end on a gated tom fill; each of ${String(modelledKinds.length)} modelled kinds has a voice and plays on the Parlour; ${String(roles.scores)} library tunes with each voice (moved by octaves into its range, as a machine would) or kit on its roles compile in range`;
     return { problems: problems.map(problem => `voices: ${problem}`), line };
 }

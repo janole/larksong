@@ -14,7 +14,7 @@ import { stepOffset } from "./player.ts";
 import type { Progression, Recipe, WrittenMelody } from "./recipe.ts";
 import { compile, progressionBars } from "./recipe.ts";
 import { levels, renderScore } from "./render.ts";
-import type { AnalogInstrument, FmInstrument, Instrument, Score, ScoreSection, SidInstrument, Track, WidthSweep } from "./score.ts";
+import type { AnalogInstrument, ChoirInstrument, FmInstrument, Instrument, MalletInstrument, Score, ScoreSection, SidInstrument, StringInstrument, Track, WidthSweep } from "./score.ts";
 import { loudestSection, sectionScore } from "./song.ts";
 import { ranges } from "./voices.ts";
 
@@ -100,6 +100,30 @@ function analogProblems(instrument: AnalogInstrument): string[]
     return found;
 }
 
+// What is wrong with a modelled string: a pluck off the string, a body out of an instrument's range.
+function stringProblems({ position = 0.2, body }: StringInstrument): string[]
+{
+    const found = position < 0.02 || position > 0.5 ? [`pluck position ${String(position)} leaves 0.02 to 0.5`] : [];
+    if (body !== undefined && (body < 40 || body > 2000)) {found.push(`body ${String(body)} Hz leaves 40 to 2000`);}
+    return found;
+}
+
+// What is wrong with a mallet: no modes, a mode that never sounds or never dies, a tremolo deeper than the level.
+function malletProblems({ modes, tremolo }: MalletInstrument): string[]
+{
+    const found = modes.length === 0 ? ["no modes"] : [];
+    if (modes.some(([ratio, level, decay]) => ratio <= 0 || level < 0 || decay <= 0)) {found.push("a mode wants a ratio and decay above 0 and a level of 0 or more");}
+    const depth = tremolo?.depth ?? 0;
+    if (depth < 0 || depth > 1) {found.push(`tremolo depth ${String(depth)} leaves 0 to 1`);}
+    return found;
+}
+
+// What is wrong with a choir: too few or too many singers.
+function choirProblems({ voices = 3 }: ChoirInstrument): string[]
+{
+    return Number.isInteger(voices) && voices >= 1 && voices <= 4 ? [] : [`${String(voices)} voices, wants 1 to 4`];
+}
+
 // What is wrong with a track's fixed note: a pitched drum needs one, and it must be in range.
 function fixedNoteProblems(instrument: Instrument, track: Track): string[]
 {
@@ -117,10 +141,13 @@ function settingsProblems(instrument: Instrument, track: Track): string[]
     if (instrument.kind === "fm") {found.push(...fmProblems(instrument));}
     if (instrument.kind === "analog") {found.push(...analogProblems(instrument));}
     if (instrument.kind === "sid") {found.push(...sidProblems(instrument));}
+    if (instrument.kind === "string") {found.push(...stringProblems(instrument));}
+    if (instrument.kind === "mallet") {found.push(...malletProblems(instrument));}
+    if (instrument.kind === "choir") {found.push(...choirProblems(instrument));}
     return found;
 }
 
-/** What is wrong with a score's instrument settings, as messages: an FM operator wired to one after it, a pitched drum with no fixed note, a pulse width outside the period. */
+/** What is wrong with a score's instrument settings, as messages: an FM operator wired to one after it, a pitched drum with no fixed note, a pulse width outside the period, a modelled voice set up unsoundly. */
 export function instrumentProblems(score: Score): string[]
 {
     return score.tracks.flatMap(track => settingsProblems(track.instrument, track).map(problem => `${track.name}: ${problem}`));
