@@ -379,6 +379,8 @@ interface TrackBase {
     human?: number;
     /** Automation lanes: parameters that move over the bars; none by default. */
     lanes?: readonly Lane[];
+    /** The listener's fader (see mix.ts): a gain after the track's level lane, before its pan and sends, 0 for muted; 1 by default. */
+    gain?: number;
 }
 
 /** A pitched track: bars in the notation of notation.ts, split by "|"; fewer bars than the score repeat. */

@@ -13,6 +13,7 @@ import { differences, guideMelody, instrumentProblems, keyVariants, machineTunes
 import { arrangementCheck } from "./check-arrangement.ts";
 import { chordProblems } from "./check-chords.ts";
 import { expressionCheck } from "./check-expression.ts";
+import { mixCheck } from "./check-mix.ts";
 import { productionCheck } from "./check-production.ts";
 import { samplesCheck } from "./check-samples.ts";
 import { songCheck } from "./check-song.ts";
@@ -774,6 +775,8 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     failures.push(...styles.problems);
     const songWorkshop = songWorkshopCheck();
     failures.push(...songWorkshop.problems);
+    const mix = mixCheck();
+    failures.push(...mix.problems);
     const motifs = inspectMotifs(motifSeeds);
     failures.push(...motifs.problems.map(problem => `motif: ${problem}`));
     const byFidelity = [...motifs.fidelity].sort((a, b) => a.notes - b.notes);
@@ -798,6 +801,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         arrangement.line,
         styles.line,
         songWorkshop.line,
+        mix.line,
         `${String(blocks.motifs.length)} motifs, ${String(motifs.melodies)} melodies on them (${String(motifSeeds)} seeds per motif, style in its meter and progression) keep the generator's rules; notes of the motif's first bar kept as written (and whole first bars), least faithful first:`,
         `  ${byFidelity.map(entry => `${entry.id} ${(entry.notes * 100).toFixed(0)} % (whole ${(entry.whole * 100).toFixed(0)} %)`).join(", ")}`,
     ];

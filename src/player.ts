@@ -31,6 +31,8 @@ export interface Playing {
     schedule(until: number): void;
     /** Glides the score's trim to `trim` over `seconds`, from now. */
     retrim(trim: number, seconds: number): void;
+    /** Moves each track's fader to the gain the same track has in `score` (the same tune with another mix), at once. */
+    refade(score: Score): void;
     /** Fades the notes out and lets the room and the echo ring out: at once, or just before audio time `at`, so no note from `at` on sounds. */
     stop(at?: number): void;
 }
@@ -162,6 +164,8 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
     const swings: OscillatorNode[] = [];
     // The parameters each track-level lane moves, laid out a loop at a time as the notes are placed.
     const moved: { lane: Lane; params: AudioParam[] }[] = [];
+    // The listener's fader on each track, after its level lane, so it moves the sends too.
+    const faders: GainNode[] = [];
     const inputs = score.tracks.map(track =>
     {
         const input = new GainNode(context, { gain: 1 });
@@ -182,6 +186,10 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
             out = levelGain;
             moved.push({ lane: level, params: [levelGain.gain] });
         }
+        const fader = new GainNode(context, { gain: track.gain ?? 1 });
+        out.connect(fader);
+        out = fader;
+        faders.push(fader);
         const panner = new StereoPannerNode(context, { pan: track.pan ?? 0 });
         panner.connect(production.trackOut(track));
         out.connect(panner);
@@ -270,6 +278,16 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
             bus.gain.linearRampToValueAtTime(trim, now + seconds);
             playing.score = { ...playing.score, trim };
         },
+        refade(next)
+        {
+            const now = context.currentTime;
+            faders.forEach((fader, index) =>
+            {
+                fader.gain.cancelScheduledValues(now);
+                fader.gain.setTargetAtTime(next.tracks[index]?.gain ?? 1, now, 0.02);
+            });
+            playing.score = { ...playing.score, tracks: next.tracks };
+        },
         stop(at)
         {
             const now = context.currentTime;
@@ -294,6 +312,16 @@ export function startScore(context: BaseAudioContext, score: Score, destination:
         },
     };
     return playing;
+}
+
+// True when two scores' tracks play the same notes on the same instruments, so they differ at most in their faders.
+function sameSounds(a: Score, b: Score): boolean
+{
+    return a.tracks.length === b.tracks.length && a.tracks.every((track, index) =>
+    {
+        const other = b.tracks[index];
+        return other !== undefined && other.instrument === track.instrument && ("line" in track ? "line" in other && other.line === track.line : !("line" in other));
+    });
 }
 
 /** Seconds one pass of a score lasts. */
@@ -389,6 +417,20 @@ export class Player
         this.playing = next;
         this.playingSource = source;
         this.switchAt = at;
+    }
+
+    /**
+     * Puts the same tune with another mix in place of the one playing, at its trim: a change of
+     * faders only is heard at once, a change of sound at the next bar, as a switch of machine is.
+     * Does nothing when stopped.
+     */
+    remix(score: Score): void
+    {
+        const current = this.playing;
+        if (!current) {return;}
+        const next = { ...score, trim: current.score.trim };
+        if (sameSounds(current.score, next)) {current.refade(next);}
+        else {this.switchTo(next, this.playingSource ?? next);}
     }
 
     /** Glides the score now playing to another trim over `seconds` (a song that started at a guess, now levelled); does nothing when stopped. */
