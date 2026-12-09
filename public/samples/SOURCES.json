@@ -1,0 +1,541 @@
+{
+    "about": "The optional sample pack: pinned CC0 recordings, one velocity per instrument. tools/fetch-samples.mjs downloads each source file, checks its SHA-256, cuts it from its onset to `seconds` with a fade, levels the whole instrument to one peak, encodes it as mono Ogg Opus and writes public/samples/<pack>.js. `note` is the sounding MIDI note, measured: VCSL names the piano, marimba, vibraphone and kalimba notes an octave below where they sound. An mbira is not tuned to equal temperament: `cents` is a note's measured offset from it (the spectrum peak near the note, 30 ms in), which the sampler takes out.",
+    "source": {
+        "name": "Versilian Community Sample Library (VCSL)",
+        "url": "https://github.com/sgossner/VCSL",
+        "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+        "licence": "CC0-1.0"
+    },
+    "encoding": {
+        "codec": "libopus",
+        "bitrate": "48k",
+        "sampleRate": 48000,
+        "channels": 1,
+        "peak": 0.89
+    },
+    "packs": {
+        "piano": {
+            "name": "Grand piano (Kawai), mezzo-forte",
+            "folder": "Chordophones/Zithers/Grand Piano, Kawai/Sustains",
+            "seconds": 4,
+            "fade": 0.6,
+            "files": [
+                {
+                    "note": 24,
+                    "file": "GPiano_sus_C0_v3_rr1_Player.wav",
+                    "sha256": "d7e5c1ecab8754fd05a683dd2d01e27e254ee42b4c10678c33842d1396a4053c"
+                },
+                {
+                    "note": 27,
+                    "file": "GPiano_sus_D#0_v3_rr1_Player.wav",
+                    "sha256": "cc9735da03fe7b1ad735cf7e716c157251df00e983d9aafa3fc62f172074484e"
+                },
+                {
+                    "note": 30,
+                    "file": "GPiano_sus_F#0_v3_rr1_Player.wav",
+                    "sha256": "8793cb2098acfe4528e9b897c5179a1849a8fd0d5c06e1435b6217f1ed2d79a1"
+                },
+                {
+                    "note": 33,
+                    "file": "GPiano_sus_A0_v3_rr1_Player.wav",
+                    "sha256": "75560d79a0feb7352d76b6ba02e6811f6db2909094b7910c70e5af36235d4264"
+                },
+                {
+                    "note": 36,
+                    "file": "GPiano_sus_C1_v3_rr1_Player.wav",
+                    "sha256": "1b9d363216bf0aec37aae00a4ad1cf69297d0f341eca397db4df83f6e58f15db"
+                },
+                {
+                    "note": 39,
+                    "file": "GPiano_sus_D#1_v3_rr1_Player.wav",
+                    "sha256": "e9f8db5f03112a7eb1a2cd55876877f20542ae263d4acec98ce57b1486a6f49a"
+                },
+                {
+                    "note": 42,
+                    "file": "GPiano_sus_F#1_v3_rr1_Player.wav",
+                    "sha256": "71a52517651b8c854e93309cdbefa7b72333a711083fa07d9a53b87c5c7fd0a6"
+                },
+                {
+                    "note": 45,
+                    "file": "GPiano_sus_A1_v3_rr1_Player.wav",
+                    "sha256": "cf7e30be0e31707723e471d306947ae1ae42adcec2c78dcf36f1c28178be0b7c"
+                },
+                {
+                    "note": 48,
+                    "file": "GPiano_sus_C2_v3_rr1_Player.wav",
+                    "sha256": "5d22de6d71e3accb05e2dea5c5208856ac2361c45e26079bffac7b1a98e9360d"
+                },
+                {
+                    "note": 50,
+                    "file": "GPiano_sus_D2_v3_rr1_Player.wav",
+                    "sha256": "2ea71684722787ed958e5449e742289f3aa7b6e4ebe6938c3b54efb07d3acc85"
+                },
+                {
+                    "note": 52,
+                    "file": "GPiano_sus_E2_v3_rr1_Player.wav",
+                    "sha256": "1b054cbefb4d04ea2956620b6c7eedf34e3b4000d75c3bd4358cc71415c097b9"
+                },
+                {
+                    "note": 54,
+                    "file": "GPiano_sus_F#2_v3_rr1_Player.wav",
+                    "sha256": "05eb81ba1f540dc7735e4ccb5ddacebeacb4acf4eb088176962db97246f30bac"
+                },
+                {
+                    "note": 56,
+                    "file": "GPiano_sus_G#2_v3_rr1_Player.wav",
+                    "sha256": "6d63d6d6872cd6432f372aa5871cfa5d205a75facc40e8b8a3339d612a9a3b48"
+                },
+                {
+                    "note": 58,
+                    "file": "GPiano_sus_A#2_v3_rr1_Player.wav",
+                    "sha256": "98b5f4f241e200457c57457a3752380f76949c53cffbf19f43cca3cd629a45f1"
+                },
+                {
+                    "note": 60,
+                    "file": "GPiano_sus_C3_v3_rr1_Player.wav",
+                    "sha256": "98496ea0d77ba1a753bc390b499267e9dc0b9015f9f928ab6f26bff39daef9a4"
+                },
+                {
+                    "note": 62,
+                    "file": "GPiano_sus_D3_v3_rr1_Player.wav",
+                    "sha256": "ae308ead0da0713400e388d87949091c79189a1318c9b99ef437e563f9bba1e5"
+                },
+                {
+                    "note": 64,
+                    "file": "GPiano_sus_E3_v3_rr1_Player.wav",
+                    "sha256": "6001665682547238ecddd1b26c91f2f44363d381300e04b3a39dae14e6ffbda6"
+                },
+                {
+                    "note": 66,
+                    "file": "GPiano_sus_F#3_v3_rr1_Player.wav",
+                    "sha256": "bd82fc521e035f1f50410968a6f753bf91fe2c629ea061ec9db4a0ce45430de5"
+                },
+                {
+                    "note": 68,
+                    "file": "GPiano_sus_G#3_v3_rr1_Player.wav",
+                    "sha256": "e28aebba2f2995ea1d5443a8f7eeaac8f81a342317d54c4c6781ae482b355f20"
+                },
+                {
+                    "note": 70,
+                    "file": "GPiano_sus_A#3_v3_rr1_Player.wav",
+                    "sha256": "2148d254dc414ff1ca7f31519aa1caf9205c8fcdf32e962953ac8bd99f89c6ab"
+                },
+                {
+                    "note": 72,
+                    "file": "GPiano_sus_C4_v3_rr1_Player.wav",
+                    "sha256": "eb5faca3331cd32f15f6a2302dba69b073a2ca600fed606bf456e60260d06e5b"
+                },
+                {
+                    "note": 74,
+                    "file": "GPiano_sus_D4_v3_rr1_Player.wav",
+                    "sha256": "5dfc7dc6ad859e5c593c9726f803c96e98f8fb33f2e4ca2691f66d3aa213a8ac"
+                },
+                {
+                    "note": 76,
+                    "file": "GPiano_sus_E4_v3_rr1_Player.wav",
+                    "sha256": "7f54f4483fa263ecde249dd20804394862acdb49ab879f0d20f09ad03586c0da"
+                },
+                {
+                    "note": 78,
+                    "file": "GPiano_sus_F#4_v3_rr1_Player.wav",
+                    "sha256": "d46018561d9a4f3cb3511e024de5c6b6a0b03a720796e6e85b190e33b6541e3e"
+                },
+                {
+                    "note": 80,
+                    "file": "GPiano_sus_G#4_v3_rr1_Player.wav",
+                    "sha256": "438eda14b4d10be6f46ef38dcd0080d10e5979b065e5bee0d2bb9b98d7817d8a"
+                },
+                {
+                    "note": 82,
+                    "file": "GPiano_sus_A#4_v3_rr1_Player.wav",
+                    "sha256": "67e919e7cca87fa9dcf8756b56d4c0b15f8023a9a0ceaaa640c9063016047af3"
+                },
+                {
+                    "note": 84,
+                    "file": "GPiano_sus_C5_v3_rr1_Player.wav",
+                    "sha256": "3cbb54ef6b504b2de8bd18c553001b974d5c5d3898e2a8c5a42d2e15cfcf9853"
+                },
+                {
+                    "note": 87,
+                    "file": "GPiano_sus_D#5_v3_rr1_Player.wav",
+                    "sha256": "0ea2acab4d0893b2bb5744814fa1ade064188221f9f85cdceedc28f02c4c94bb"
+                },
+                {
+                    "note": 90,
+                    "file": "GPiano_sus_F#5_v3_rr1_Player.wav",
+                    "sha256": "75f2e9411888439c13d111c0965481da96099a385578f903161d6de79afb5ddb"
+                },
+                {
+                    "note": 93,
+                    "file": "GPiano_sus_A5_v3_rr1_Player.wav",
+                    "sha256": "b668befa5fe6f9b547523de070955148f8367c64315eac5f327744fe34761f16"
+                },
+                {
+                    "note": 96,
+                    "file": "GPiano_sus_C6_v3_rr1_Player.wav",
+                    "sha256": "ed4edce9bad4b285b0f35be28029b29f16fc74de4cf336e29cca1b2a8b24acaf"
+                }
+            ],
+            "script": {
+                "bytes": 1063751,
+                "sha256": "bf4bd2293d7fdff097dc250bf300fb5062d2b59176c1a95c89d63af4ff98d1d0"
+            }
+        },
+        "harp": {
+            "name": "Concert harp, mezzo-forte",
+            "folder": "Chordophones/Composite Chordophones/Concert Harp",
+            "seconds": 3,
+            "fade": 0.6,
+            "files": [
+                {
+                    "note": 35,
+                    "file": "KSHarp_B1_mf1.wav",
+                    "sha256": "284034807efbb429cb63f6fb744834b18e6281a4914e6460de0a5818b5d0d0e6"
+                },
+                {
+                    "note": 38,
+                    "file": "KSHarp_D2_mf1.wav",
+                    "sha256": "b9cbdc08e43fc0b28ac70246df991cb390f5cbd7f31519b3cc7f70d283b70566"
+                },
+                {
+                    "note": 41,
+                    "file": "KSHarp_F2_mf1.wav",
+                    "sha256": "d5c0fb42c176af334fd6f6d1b97858556619c51e177efb5b0c6c23bc19ce6dad"
+                },
+                {
+                    "note": 45,
+                    "file": "KSHarp_A2_mf1.wav",
+                    "sha256": "1df9f4d138ca3931fcb458bcdf01304cadf2e5f4eef67bbc17b0e42c0e60fce6"
+                },
+                {
+                    "note": 48,
+                    "file": "KSHarp_C3_mf3.wav",
+                    "sha256": "18e6222e8fc11a8106e8d7a875d208835eb5b45598f010b21c786b1482e09869"
+                },
+                {
+                    "note": 52,
+                    "file": "KSHarp_E3_mf1.wav",
+                    "sha256": "aafa9d41ec0f77da8f2891055af8b3f9557e0ba1f1df93d53ae6e1fda07afae5"
+                },
+                {
+                    "note": 55,
+                    "file": "KSHarp_G3_mf1.wav",
+                    "sha256": "62600eb1b37bc2829ca65351f7ca7e506c9ae472abd5bea0765a8b8fa7df2772"
+                },
+                {
+                    "note": 59,
+                    "file": "KSHarp_B3_mf1.wav",
+                    "sha256": "f6f71be8c640822ef48a448b245585659acdfcc7ed5774e10f37be2fc02fcab4"
+                },
+                {
+                    "note": 62,
+                    "file": "KSHarp_D4_mf1.wav",
+                    "sha256": "ebfde8aab4411019e37e3426f4dd88d6a52a38c2d0261d7f10ec63d8ff584dc7"
+                },
+                {
+                    "note": 65,
+                    "file": "KSHarp_F4_mf1.wav",
+                    "sha256": "db27ebbb37334c10e06f2ae63f4d9ff555e4d11704fcc6f0bcf503863867e577"
+                },
+                {
+                    "note": 69,
+                    "file": "KSHarp_A4_mf1.wav",
+                    "sha256": "3665f3975cad4a33f46784aa4f896f4b4319ba2b7831e892d975bc38c9f09f23"
+                },
+                {
+                    "note": 72,
+                    "file": "KSHarp_C5_mf1.wav",
+                    "sha256": "7c8b862f6fd3f1442ed87537af976d84bda8c05a5b4900e8907d570b5202a517"
+                },
+                {
+                    "note": 76,
+                    "file": "KSHarp_E5_mf1.wav",
+                    "sha256": "95dd9ddb0bd15bee7687906e00f25aafcaa43020cc9501f0e8b6cabf0e9a53ec"
+                },
+                {
+                    "note": 79,
+                    "file": "KSHarp_G5_mf1.wav",
+                    "sha256": "f2004dfc617997fbabc6f849add2af06f4f859361c44a8fca0f993dc7f999540"
+                },
+                {
+                    "note": 83,
+                    "file": "KSHarp_B5_mf1.wav",
+                    "sha256": "f2757b674c6b7301bed52e17a1ae3e3d34d628b3f7edc5773ebb25798d2541f7"
+                },
+                {
+                    "note": 86,
+                    "file": "KSHarp_D6_mf1.wav",
+                    "sha256": "b040b61fb279efa1a9b9c60dcbd8626a37f57ffb30f3b50747a2123ee4db5bd2"
+                },
+                {
+                    "note": 89,
+                    "file": "KSHarp_F6_mf1.wav",
+                    "sha256": "7cf4c012542df737be39900af262fdd980681956e734f43af106718184f34213"
+                },
+                {
+                    "note": 93,
+                    "file": "KSHarp_A6_mf1.wav",
+                    "sha256": "4605355d22fae6f58190bf0d033d2ebdd745d63e2e43204d6f41ad27e4f09af0"
+                },
+                {
+                    "note": 95,
+                    "file": "KSHarp_B6_mf1.wav",
+                    "sha256": "720e56b99f84d4ef1b9bc8cd3c217170320f523edb68488af3da76d2217e16f7"
+                }
+            ],
+            "script": {
+                "bytes": 429491,
+                "sha256": "85628eae873fe2b4277cae88ce07b4817f8181e42fdc9bc58a6d05ccf4a46817"
+            }
+        },
+        "marimba": {
+            "name": "Marimba, medium",
+            "folder": "Idiophones/Struck Idiophones/Marimba",
+            "seconds": 1.6,
+            "fade": 0.4,
+            "files": [
+                {
+                    "note": 41,
+                    "file": "Marimba_hit_Outrigger_F1_med_01.wav",
+                    "sha256": "484de6300831ebb267a867a4c435567bacfb77aed953f317fde5b1c312bafac4"
+                },
+                {
+                    "note": 48,
+                    "file": "Marimba_hit_Outrigger_C2_med_01.wav",
+                    "sha256": "fd9c329513ed9d54c36174bbe45add471a80ffad411c686428bbf0bbc0121438"
+                },
+                {
+                    "note": 55,
+                    "file": "Marimba_hit_Outrigger_G2_med_01.wav",
+                    "sha256": "e9c2d33b9f50f0689b349dc9aee20a5b621961cf8294abb5ac4ba5a4674bd7c2"
+                },
+                {
+                    "note": 59,
+                    "file": "Marimba_hit_Outrigger_B2_med_01.wav",
+                    "sha256": "4d0ffc47858d0c4545191eef3240d470c40df1c090841c0fb2ae2f47900794ee"
+                },
+                {
+                    "note": 65,
+                    "file": "Marimba_hit_Outrigger_F3_med_01.wav",
+                    "sha256": "a493b31ac2e588ed961c522a66b790acc584b59a08918bd7193d6e6fa8df4756"
+                },
+                {
+                    "note": 72,
+                    "file": "Marimba_hit_Outrigger_C4_med_01.wav",
+                    "sha256": "3e88c006eef05e8f7891f8f6027042006199a4ec3b53a0ad7308f9782a52d4df"
+                },
+                {
+                    "note": 79,
+                    "file": "Marimba_hit_Outrigger_G4_med_01.wav",
+                    "sha256": "278e738d8214cdc192e63c3350b1e464a72c86dc135ddf0c5ce035569be66c71"
+                },
+                {
+                    "note": 83,
+                    "file": "Marimba_hit_Outrigger_B4_med_01.wav",
+                    "sha256": "d676b76e3850d85333c85b1fc77d20f4524ff2e9e6f03551f52c5b22fbe8ab30"
+                },
+                {
+                    "note": 89,
+                    "file": "Marimba_hit_Outrigger_F5_med_01.wav",
+                    "sha256": "430da3d4f0a323838b7495d9cc5a98bc3829e2f11be11335af526a48ea88b8e6"
+                },
+                {
+                    "note": 96,
+                    "file": "Marimba_hit_Outrigger_C6_med_01.wav",
+                    "sha256": "d93fc6f7b399ac28d1ecf91987e9eb55b34024c6033b7f0e3aaf35f49d51a2f2"
+                }
+            ],
+            "script": {
+                "bytes": 126476,
+                "sha256": "0378f9df5d5a4b08c2bef122cba5497328c07c5a1578a587687242f834eac43b"
+            }
+        },
+        "vibraphone": {
+            "name": "Vibraphone, soft mallets",
+            "folder": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets",
+            "seconds": 3,
+            "fade": 0.6,
+            "files": [
+                {
+                    "note": 53,
+                    "file": "Vibes_soft_F2_v2_rr1_Main.wav",
+                    "sha256": "14c3f7a2492f6a87aecd6463611bbbbfe2094383bfa267a2df67f94766e00df5"
+                },
+                {
+                    "note": 57,
+                    "file": "Vibes_soft_A2_v2_rr1_Main.wav",
+                    "sha256": "683d2b5a9ece5e5bcf421a9ae62d74e5004b40493e1b5893f125bb96fd52cb64"
+                },
+                {
+                    "note": 60,
+                    "file": "Vibes_soft_C3_v2_rr1_Main.wav",
+                    "sha256": "83950902ab4323f372bbf81b924fc05c6bd0ea42c9742db44464d562c20414bf"
+                },
+                {
+                    "note": 64,
+                    "file": "Vibes_soft_E3_v2_rr1_Main.wav",
+                    "sha256": "268f0a703ca5e394533913bce3760e8c06661a5d72841601ade887ea72a00312"
+                },
+                {
+                    "note": 67,
+                    "file": "Vibes_soft_G3_v2_rr1_Main.wav",
+                    "sha256": "ecd350b0fec96ce465a185c44a9c3b2ee966d6b56784c27c17d42e9b5d887882"
+                },
+                {
+                    "note": 71,
+                    "file": "Vibes_soft_B3_v2_rr1_Main.wav",
+                    "sha256": "9d2466c4d3375f2eb24c57f17e15736052a5492d6c84b876c1d0a4997eea99a0"
+                },
+                {
+                    "note": 74,
+                    "file": "Vibes_soft_D4_v2_rr1_Main.wav",
+                    "sha256": "aa5626038a653de08057e1dae8a7160b12f2ce26c85a525bc545b8d14843ce80"
+                },
+                {
+                    "note": 77,
+                    "file": "Vibes_soft_F4_v2_rr1_Main.wav",
+                    "sha256": "76c2813ea1e87870dfbf3035360af46aee54214eda5e95b03bffb83f64a89b1c"
+                },
+                {
+                    "note": 81,
+                    "file": "Vibes_soft_A4_v2_rr1_Main.wav",
+                    "sha256": "fb507c5cb2f2023289fdf1384092f3c5e13f03a2b5b1c39f6792cc57aa77d58d"
+                },
+                {
+                    "note": 84,
+                    "file": "Vibes_soft_C5_v2_rr1_Main.wav",
+                    "sha256": "129c5661e386f3c08a4f777c108815f174d96e02f5fb4b4026a9437905327847"
+                },
+                {
+                    "note": 88,
+                    "file": "Vibes_soft_E5_v2_rr1_Main.wav",
+                    "sha256": "7e854b01269cd206cd863025c5b61416bba90362fa965597a7b174851d07648e"
+                }
+            ],
+            "script": {
+                "bytes": 291188,
+                "sha256": "c52b6454df16b466fe6c7765cc8940485d5cdafb3ff99c19e4b6704b946d10e7"
+            }
+        },
+        "kalimba": {
+            "name": "Kalimba (Tanzanian mbira)",
+            "folder": "Idiophones/Plucked Idiophones/Kalimba, Tanzania",
+            "seconds": 2,
+            "fade": 0.5,
+            "files": [
+                {
+                    "note": 55,
+                    "file": "MBira3_pluck_Main_G2_k15_50_100_rr2.wav",
+                    "sha256": "eb0b02df1951277ccccefdfdf7689e360c4303cbbdafce9880ddc7d1d7735c4e",
+                    "cents": 40
+                },
+                {
+                    "note": 58,
+                    "file": "MBira3_pluck_Main_A#2_k8_50_100_rr2.wav",
+                    "sha256": "35df63d5f879097273978f00c4554d82e6c3126c0572077eebd8319d01640414",
+                    "cents": 57
+                },
+                {
+                    "note": 61,
+                    "file": "MBira3_pluck_Main_C#3_k16_50_100_rr2.wav",
+                    "sha256": "8bf3cbb5812176bd37529babb994123667fa410a837159549795e573e59b8906",
+                    "cents": -44
+                },
+                {
+                    "note": 63,
+                    "file": "MBira3_pluck_Main_D#3_k7_50_100_rr2.wav",
+                    "sha256": "fa56975960f9dc2dce8b092cf80fd77a18c8273e4a880d62996576a95176a7af",
+                    "cents": 52
+                },
+                {
+                    "note": 65,
+                    "file": "MBira3_pluck_Main_F3_k17_50_100_rr2.wav",
+                    "sha256": "1dd82312d3202a7cb8e28efe0cbe9e8c1bb3bc65b6a9916da709d169e2491b14",
+                    "cents": 40
+                },
+                {
+                    "note": 67,
+                    "file": "MBira3_pluck_Main_G3_k6_50_100_rr2.wav",
+                    "sha256": "f66bcdf337dec1ef6a73aad8dc3e3345a91e37e27679aaa60b640b26f5be1c4c",
+                    "cents": 16
+                },
+                {
+                    "note": 70,
+                    "file": "MBira3_pluck_Main_A#3_k18_50_100_rr2.wav",
+                    "sha256": "4982936107dca7fbe370c1f78e3a8c2c609e0700938ff4a391fc7ecdf7c3523d",
+                    "cents": 50
+                },
+                {
+                    "note": 73,
+                    "file": "MBira3_pluck_Main_C#4_k5_50_100_rr2.wav",
+                    "sha256": "2d2be2152d784f8013ded81ff863f4d0c5775d546bc1d61723d0c04f25426e45",
+                    "cents": 10
+                },
+                {
+                    "note": 74,
+                    "file": "MBira3_pluck_Main_D4_k19_50_100_rr2.wav",
+                    "sha256": "c9b6034cec0ad70c483ac0db87f48f33a5421e2cf594ed590e405a126cfd43c5",
+                    "cents": -49
+                },
+                {
+                    "note": 75,
+                    "file": "MBira3_pluck_Main_D#4_k20_50_100_rr2.wav",
+                    "sha256": "1436da47f7a0416302c0cc423328dd08303cd850df2a4b6457de6440a270ba06",
+                    "cents": 15
+                },
+                {
+                    "note": 77,
+                    "file": "MBira3_pluck_Main_F4_k21_50_100_rr2.wav",
+                    "sha256": "f241c9d2a2b97561f63c455744f9ea99f70a1e7a0cc7c500a8d9161b9d5f5ab2",
+                    "cents": 51
+                },
+                {
+                    "note": 79,
+                    "file": "MBira3_pluck_Main_G4_k22_50_100_rr2.wav",
+                    "sha256": "59fef12af5bf667cd7b3d12454e62377ac47f6893de416fc9f6e12f30043495b",
+                    "cents": 33
+                },
+                {
+                    "note": 82,
+                    "file": "MBira3_pluck_Main_A#4_k2_50_100_rr2.wav",
+                    "sha256": "8b536bc1941c6a674c59cb3d6f4a3c0c1581b22df0948fa140165aaa0b8abf49",
+                    "cents": 36
+                },
+                {
+                    "note": 83,
+                    "file": "MBira3_pluck_Main_B4_k23_50_100_rr2.wav",
+                    "sha256": "ae7d7acce2ea9a222f8105542ba940bb546876c3cbaa23fec790cbc9c7731fc1",
+                    "cents": -43
+                },
+                {
+                    "note": 85,
+                    "file": "MBira3_pluck_Main_C#5_k24_50_100_rr2.wav",
+                    "sha256": "81cad929b42f5177bbe5d09da860725d2cf5304d2d0fe32443523ef09e508ef3",
+                    "cents": 37
+                },
+                {
+                    "note": 88,
+                    "file": "MBira3_pluck_Main_E5_k25_50_100_rr2.wav",
+                    "sha256": "becb36f0ad9f00ffab16f70bed644e40eada202dc839eee29bc7012953ab5bb9",
+                    "cents": -22
+                },
+                {
+                    "note": 90,
+                    "file": "MBira3_pluck_Main_F#5_k1_50_100_rr2.wav",
+                    "sha256": "9f9a138e1e771db5c9a00f26955ed0b011af47cbe8c5ecf4fb24b82f2bc0e07a",
+                    "cents": -21
+                },
+                {
+                    "note": 92,
+                    "file": "MBira3_pluck_Main_G#5_k26_50_100_rr2.wav",
+                    "sha256": "f16705ce5ccd540c53a2c2d88ce7c4a20b0c04cea54c003fa3ccbea4c2215f15",
+                    "cents": 12
+                }
+            ],
+            "script": {
+                "bytes": 226065,
+                "sha256": "c1813dc3ebafe7497a06d4a70e371d9d9beef689320ebe5d4d22bed0e0051fd6"
+            }
+        }
+    }
+}

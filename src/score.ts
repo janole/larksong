@@ -108,6 +108,22 @@ export interface PianoInstrument {
     pedal?: boolean;
 }
 
+/** The instruments of the optional sample pack (`public/samples/`), each a few pinned CC0 recordings. */
+export type SamplePack = "piano" | "harp" | "marimba" | "vibraphone" | "kalimba";
+
+/** A recorded instrument from the optional sample pack: the nearest recorded note, pitched to the note played. While the pack is missing or still loading, its `fallback` plays instead. */
+export interface SampledInstrument {
+    kind: "sampled";
+    level: number;
+    pack: SamplePack;
+    /** A synthesized voice for the same role, never a sampled one: it plays whenever the pack isn't there. */
+    fallback: Instrument;
+    /** Fade the recording out at the note's end, as a damper; false by default (it rings out). */
+    damp?: boolean;
+    /** The fade's time constant after a damped note's end in seconds; 0.15 by default. */
+    release?: number;
+}
+
 /** The vowels a choir voice sings. */
 export type Vowel = "ah" | "oh" | "oo";
 
@@ -310,6 +326,7 @@ export type Instrument =
     | StringInstrument
     | MalletInstrument
     | PianoInstrument
+    | SampledInstrument
     | ChoirInstrument
     | PadInstrument
     | SubInstrument

@@ -1,8 +1,10 @@
-// The 1980s and modelled voice checks: every voice declares a range inside its kind's and has an
-// audition on its own role that keeps to that range, every drum machine's audition plays each piece
-// on its role and ends on the gated tom fill, every voice and kit plays every library tune on its
-// role, in range (moved by whole octaves towards its own, as a machine would) and soundly set up,
-// and every modelled kind has a voice and is offered by the Parlour.
+// The 1980s, modelled and sampled voice checks: every voice declares a range inside its kind's (a
+// sampled one's inside its pack's and its fallback's) and has an audition on its own role that keeps
+// to that range, every drum machine's audition plays each piece on its role and ends on the gated tom
+// fill, every voice and kit plays every library tune on its role, in range (moved by whole octaves
+// towards its own, as a machine would) and soundly set up, every modelled kind has a voice and is
+// offered by the Parlour, and every sample pack has a voice whose fallback is the modelled voice of
+// its role, and is offered by the Recital.
 
 import { instrumentProblems, outOfRange } from "./check.ts";
 import type { Kit, KitPiece } from "./eighties.ts";
@@ -10,15 +12,18 @@ import { cr78, eighties, linnDrum } from "./eighties.ts";
 import { library } from "./library/index.ts";
 import type { Machine, MachinePart } from "./machine.ts";
 import { playOn } from "./machine.ts";
-import { auditions, eightiesAuditions, modelledAuditions } from "./machines/auditions.ts";
+import { auditions, eightiesAuditions, modelledAuditions, sampledAuditions } from "./machines/auditions.ts";
 import { parlourMachine } from "./machines/parlour.ts";
+import { recitalMachine } from "./machines/recital.ts";
 import type { ModelledVoice } from "./modelled.ts";
 import { modelled } from "./modelled.ts";
 import { compileScore } from "./notation.ts";
 import { effectsOn } from "./production.ts";
-import type { Instrument, Role, Score } from "./score.ts";
+import { sampled } from "./sampled.ts";
+import { samplePacks } from "./samples.ts";
+import type { Instrument, Role, SamplePack, Score } from "./score.ts";
 import type { NoteRange } from "./voices.ts";
-import { ranges } from "./voices.ts";
+import { instrumentRange } from "./voices.ts";
 
 // A pitched voice as these checks see it: its name, role, range and instrument, and its audition's id.
 interface Checked extends ModelledVoice {
@@ -26,10 +31,11 @@ interface Checked extends ModelledVoice {
     audition: string;
 }
 
-// Every pitched 1980s and modelled voice.
+// Every pitched 1980s, modelled and sampled voice.
 const checked: readonly Checked[] = [
     ...Object.entries(eighties).map(([key, entry]) => ({ ...entry, key, audition: eightiesAuditions[key as keyof typeof eighties] })),
     ...Object.entries(modelled).map(([key, entry]) => ({ ...entry, key, audition: modelledAuditions[key as keyof typeof modelled].id })),
+    ...Object.entries(sampled).map(([key, entry]) => ({ ...entry, key: `sampled ${key}`, audition: sampledAuditions[key as keyof typeof sampled].id })),
 ];
 
 // The kinds made for the modelled voices.
@@ -42,7 +48,7 @@ function voiceProblems(): string[]
     for (const { key, audition, ...entry } of checked)
     {
         const [low, high] = entry.range;
-        const kind = ranges[entry.instrument.kind];
+        const kind = instrumentRange(entry.instrument);
         if (!(low < high)) {problems.push(`${key}: range ${String(low)} to ${String(high)} is empty`);}
         if (!kind || low < kind[0] || high > kind[1]) {problems.push(`${key}: range ${String(low)} to ${String(high)} leaves ${entry.instrument.kind}'s ${kind ? `${String(kind[0])} to ${String(kind[1])}` : "(unpitched)"}`);}
         const score = auditions.find(candidate => candidate.id === audition);
@@ -133,11 +139,28 @@ function modelledKindProblems(): string[]
     ]);
 }
 
-/** The 1980s and modelled voice checks as messages, and a line to print. */
+// Every sample pack has a sampled voice whose fallback is the modelled voice of its role, and the Recital offers one.
+function sampledProblems(): string[]
+{
+    const problems: string[] = [];
+    for (const pack of Object.keys(samplePacks) as SamplePack[])
+    {
+        if (!Object.values(sampled).some(entry => entry.instrument.pack === pack)) {problems.push(`${pack}: no sampled voice plays the pack`);}
+    }
+    for (const [key, entry] of Object.entries(sampled))
+    {
+        const fallback = Object.values(modelled).find(candidate => candidate.instrument === entry.instrument.fallback);
+        if (fallback?.role !== entry.role) {problems.push(`sampled ${key}: its fallback isn't a modelled voice for ${entry.role}`);}
+    }
+    if (!Object.values(recitalMachine.parts).some(part => part.instrument.kind === "sampled")) {problems.push("the Recital offers no sampled voice");}
+    return problems;
+}
+
+/** The 1980s, modelled and sampled voice checks as messages, and a line to print. */
 export function voicesCheck(): { problems: string[]; line: string }
 {
     const roles = roleProblems();
-    const problems = [...voiceProblems(), ...kitProblems(eightiesAuditions.linnDrum, linnDrum), ...kitProblems(eightiesAuditions.cr78, cr78), ...modelledKindProblems(), ...roles.problems];
-    const line = `Voices: ${String(Object.keys(eighties).length)} pitched 1980s and ${String(Object.keys(modelled).length)} modelled voices declare a range inside their kind's and have an audition on their role within it; 2 drum machines play every piece on its role and end on a gated tom fill; each of ${String(modelledKinds.length)} modelled kinds has a voice and plays on the Parlour; ${String(roles.scores)} library tunes with each voice (moved by octaves into its range, as a machine would) or kit on its roles compile in range`;
+    const problems = [...voiceProblems(), ...kitProblems(eightiesAuditions.linnDrum, linnDrum), ...kitProblems(eightiesAuditions.cr78, cr78), ...modelledKindProblems(), ...sampledProblems(), ...roles.problems];
+    const line = `Voices: ${String(Object.keys(eighties).length)} pitched 1980s, ${String(Object.keys(modelled).length)} modelled and ${String(Object.keys(sampled).length)} sampled voices declare a range inside their kind's and have an audition on their role within it; 2 drum machines play every piece on its role and end on a gated tom fill; each of ${String(modelledKinds.length)} modelled kinds has a voice and plays on the Parlour; each of ${String(Object.keys(samplePacks).length)} sample packs has a voice that falls back on the modelled voice of its role, and the Recital plays them; ${String(roles.scores)} library tunes with each voice (moved by octaves into its range, as a machine would) or kit on its roles compile in range`;
     return { problems: problems.map(problem => `voices: ${problem}`), line };
 }

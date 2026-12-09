@@ -6,7 +6,7 @@
 // stand-in melody and with generated ones), the melody generator's rules hold over many seeds, on
 // every motif too, which must mostly come out as written, the
 // workshop's dice keep what is locked and always make a recipe that compiles, the verdict
-// export reads back as written, and the chords, the note marks and lanes, the production effects, the 1980s voices, the written test song, the rolled songs, the song arrangements, the synth-pop styles with their reference songs and the song workshop's dice hold (see check-chords.ts, check-expression.ts, check-production.ts, check-voices.ts, check-song.ts, check-song-melody.ts, check-arrangement.ts, check-styles.ts and check-song-workshop.ts). Levels need a render, a manual step: see renderCheck in check.ts.
+// export reads back as written, and the chords, the note marks and lanes, the production effects, the 1980s, modelled and sampled voices, the sample pack's manifest, the written test song, the rolled songs, the song arrangements, the synth-pop styles with their reference songs and the song workshop's dice hold (see check-chords.ts, check-expression.ts, check-production.ts, check-voices.ts, check-samples.ts, check-song.ts, check-song-melody.ts, check-arrangement.ts, check-styles.ts and check-song-workshop.ts). Levels need a render, a manual step: see renderCheck in check.ts.
 
 import { blocks, references } from "./blocks/index.ts";
 import { differences, guideMelody, instrumentProblems, keyVariants, machineTunes, outOfRange, pairings } from "./check.ts";
@@ -14,6 +14,7 @@ import { arrangementCheck } from "./check-arrangement.ts";
 import { chordProblems } from "./check-chords.ts";
 import { expressionCheck } from "./check-expression.ts";
 import { productionCheck } from "./check-production.ts";
+import { samplesCheck } from "./check-samples.ts";
 import { songCheck } from "./check-song.ts";
 import { songMelodyCheck } from "./check-song-melody.ts";
 import { songWorkshopCheck } from "./check-song-workshop.ts";
@@ -761,6 +762,8 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
     failures.push(...production.problems);
     const voices = voicesCheck();
     failures.push(...voices.problems);
+    const samples = samplesCheck();
+    failures.push(...samples.problems);
     const song = songCheck();
     failures.push(...song.problems);
     const songMelody = songMelodyCheck();
@@ -789,6 +792,7 @@ export function checkData(seeds: number): { lines: string[]; failures: string[] 
         expression.line,
         production.line,
         voices.line,
+        samples.line,
         song.line,
         songMelody.line,
         arrangement.line,

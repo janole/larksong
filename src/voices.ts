@@ -3,7 +3,8 @@
 // has rung out. Nothing here is random at play time, so a score sounds the same on every run.
 
 import { sequence } from "./random.ts";
-import type { AnalogInstrument, ChoirInstrument, Filter, FluteInstrument, FmInstrument, HitInstrument, Instrument, MalletInstrument, PadInstrument, PianoInstrument, PluckInstrument, PulseInstrument, SidInstrument, StringInstrument, StruckInstrument, SubInstrument, Sweep, ThumpInstrument, TriangleInstrument, Vowel, WidthSweep } from "./score.ts";
+import { loadedPack, nearestSample, samplePacks } from "./samples.ts";
+import type { AnalogInstrument, ChoirInstrument, Filter, FluteInstrument, FmInstrument, HitInstrument, Instrument, MalletInstrument, PadInstrument, PianoInstrument, PluckInstrument, PulseInstrument, SampledInstrument, SidInstrument, StringInstrument, StruckInstrument, SubInstrument, Sweep, ThumpInstrument, TriangleInstrument, Vowel, WidthSweep } from "./score.ts";
 
 /** A curve over audio time: [time, value] points with straight lines between, held after the last. */
 export type Curve = readonly (readonly [time: number, value: number])[];
@@ -41,6 +42,7 @@ export const ranges: Readonly<Record<Instrument["kind"], NoteRange | null>> = {
     string: [28, 93], // e1 to a6, as the pluck
     mallet: [36, 100], // c2 to e7: higher, the upper modes pass 14 kHz and drop out
     piano: [24, 96], // c1 to c7
+    sampled: [24, 96], // c1 to c7, the widest pack's; instrumentRange narrows it to the pack's and the fallback's
     choir: [36, 84], // c2 to c6: a bass section down to an alto line
     pad: [36, 79], // c2 to g5
     sub: [24, 55], // c1 to g3
@@ -50,6 +52,15 @@ export const ranges: Readonly<Record<Instrument["kind"], NoteRange | null>> = {
     analog: [24, 88], // c1 to e6: higher, the filter's resonance and the sub octave get thin
     sid: [24, 96], // c1 to c7
 };
+
+/** The range an instrument plays well: its kind's, or for a sampled one, where its pack and its fallback both do. */
+export function instrumentRange(instrument: Instrument): NoteRange | null
+{
+    if (instrument.kind !== "sampled") {return ranges[instrument.kind];}
+    const pack = samplePacks[instrument.pack].range;
+    const fallback = instrumentRange(instrument.fallback);
+    return fallback ? [Math.max(pack[0], fallback[0]), Math.min(pack[1], fallback[1])] : pack;
+}
 
 const hertz = (note: number): number => 440 * 2 ** ((note - 69) / 12);
 
@@ -919,6 +930,37 @@ function sid(settings: SidInstrument): ChordVoice
     };
 }
 
+// A recording from the sample pack, pitched from the nearest recorded note; the fallback plays every note while the pack isn't there.
+function sampled(settings: SampledInstrument): ChordVoice
+{
+    const { level, pack, damp = false, release = 0.15 } = settings;
+    const fallback = voice(settings.fallback);
+    return (context, out, time, notes, seconds, velocity, shape) =>
+    {
+        const recorded = loadedPack(pack);
+        if (!recorded)
+        {
+            fallback(context, out, time, notes, seconds, velocity, shape);
+            return;
+        }
+        for (const note of notes)
+        {
+            const { buffer, rate } = nearestSample(recorded, note);
+            const gain = new GainNode(context, { gain: level * velocity });
+            gain.connect(out);
+            const source = new AudioBufferSourceNode(context, { buffer, playbackRate: rate });
+            source.connect(gain);
+            const held = time + Math.max(seconds, 0.02);
+            // Bending down plays the recording slower, so it rings on a little past its own length.
+            const end = damp ? Math.min(held + release * 7, time + buffer.duration / rate * 1.3) : time + buffer.duration / rate * 1.3;
+            if (damp) {gain.gain.setTargetAtTime(0, held, release);}
+            pitchBend(context, time, seconds, end, shape)?.connect(source.detune);
+            source.start(time);
+            if (damp) {source.stop(end);}
+        }
+    };
+}
+
 // Plays every note of a chord on a voice made for single notes.
 const together = (play: Voice): ChordVoice => (context, out, time, notes, seconds, velocity, shape) =>
 {
@@ -938,6 +980,7 @@ export function voice(instrument: Instrument): ChordVoice
         case "string": return together(plucked(instrument));
         case "mallet": return together(mallet(instrument));
         case "piano": return together(piano(instrument));
+        case "sampled": return sampled(instrument);
         case "choir": return together(choir(instrument));
         case "pad": return together(pad(instrument));
         case "sub": return together(sub(instrument));

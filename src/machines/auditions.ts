@@ -5,6 +5,7 @@ import type { EightiesVoice, Kit, KitPiece } from "../eighties.ts";
 import { cr78, eighties, gatedTomFill, linnDrum, tomGatedSend } from "../eighties.ts";
 import type { ModelledVoice } from "../modelled.ts";
 import { modelled } from "../modelled.ts";
+import { sampled } from "../sampled.ts";
 import type { Instrument, Score, Track, WrittenScore } from "../score.ts";
 import { c64 } from "./c64.ts";
 import { dx7 } from "./dx7.ts";
@@ -52,6 +53,7 @@ const voiceKinds = {
     machine: { style: "machine voice", blurb: "a voice the machines play tunes with" },
     eighties: { style: "1980s voice", blurb: "a 1980s voice for the song styles" },
     modelled: { style: "modelled voice", blurb: "a modelled acoustic voice, made with no recordings" },
+    sampled: { style: "sampled voice", blurb: "a recorded acoustic voice from the optional sample pack, played on its modelled voice when the pack is missing" },
 };
 
 function audition(id: string, name: string, tracks: readonly Track[], kind: keyof typeof voiceKinds = "machine"): WrittenScore
@@ -95,9 +97,9 @@ const eightiesVoice = (id: string, entry: EightiesVoice, line: Line): WrittenSco
         ...entry.glide === undefined ? {} : { glide: entry.glide },
     }], "eighties");
 
-// A modelled voice on a line in its range, on its own role.
-const modelledVoice = (id: string, entry: ModelledVoice, line: Line): WrittenScore =>
-    audition(id, entry.name, [{ name: entry.name, instrument: entry.instrument, line: lines[line], ...sends[line], role: entry.role }], "modelled");
+// A modelled or sampled voice on a line in its range, on its own role.
+const acousticVoice = (id: string, entry: ModelledVoice, line: Line, kind: "modelled" | "sampled"): WrittenScore =>
+    audition(id, entry.name, [{ name: entry.name, instrument: entry.instrument, line: lines[line], ...sends[line], role: entry.role }], kind);
 
 // Three bars of a groove per drum machine and the gated tom fill in the fourth.
 const grooves: Readonly<Record<"linn" | "cr78", Readonly<Partial<Record<KitPiece, string>>>>> = {
@@ -186,6 +188,15 @@ export const modelledAuditions = {
     breathyFlute: { id: "modelled-breathy-flute", line: "lead" },
 } as const satisfies Readonly<Record<keyof typeof modelled, { id: string; line: Line }>>;
 
+/** The audition id of each sampled voice, and the line it plays there: the same as its modelled voice's, to hear them side by side. */
+export const sampledAuditions = {
+    piano: { id: "sampled-piano", line: "chords" },
+    harp: { id: "sampled-harp", line: "mallet" },
+    marimba: { id: "sampled-marimba", line: "mallet" },
+    vibraphone: { id: "sampled-vibraphone", line: "lead" },
+    kalimba: { id: "sampled-kalimba", line: "mallet" },
+} as const satisfies Readonly<Record<keyof typeof sampled, { id: string; line: Line }>>;
+
 const written: readonly WrittenScore[] = [
     voice("dx7-lead", "DX7 · Lead", dx7.lead, "lead"),
     voice("dx7-epiano", "DX7 · E-piano", dx7.epiano, "chords"),
@@ -220,7 +231,8 @@ const written: readonly WrittenScore[] = [
     eightiesVoice(eightiesAuditions.squareLead, eighties.squareLead, "lead"),
     drumMachine(eightiesAuditions.linnDrum, "LinnDrum-style kit", linnDrum, grooves.linn),
     drumMachine(eightiesAuditions.cr78, "CR-78-style kit", cr78, grooves.cr78),
-    ...(Object.keys(modelled) as (keyof typeof modelled)[]).map(key => modelledVoice(modelledAuditions[key].id, modelled[key], modelledAuditions[key].line)),
+    ...(Object.keys(modelled) as (keyof typeof modelled)[]).map(key => acousticVoice(modelledAuditions[key].id, modelled[key], modelledAuditions[key].line, "modelled")),
+    ...(Object.keys(sampled) as (keyof typeof sampled)[]).map(key => acousticVoice(sampledAuditions[key].id, sampled[key], sampledAuditions[key].line, "sampled")),
 ];
 
 /** One audition per machine voice, each at its measured trim (1 until levelled). */

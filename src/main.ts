@@ -24,6 +24,7 @@ import type { Recipe } from "./recipe.ts";
 import { compile, decodeRecipe, encodeRecipe } from "./recipe.ts";
 import { measure } from "./render.ts";
 import { drawRoll } from "./roll.ts";
+import { loadPacks } from "./samples.ts";
 import type { Score } from "./score.ts";
 import type { SongRecipe } from "./song.ts";
 import { compileSong, decodeSong, encodeSong } from "./song.ts";
@@ -1187,7 +1188,7 @@ declare global
 {
     interface Window {
         /** For checks only. */
-        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; renderCheck: typeof renderCheck; levelStyleTrims: typeof levelStyleTrims; level: typeof level; blocks: typeof blocks; compile: typeof compile; decodeRecipe: typeof decodeRecipe; encodeRecipe: typeof encodeRecipe; rollRecipe: typeof rollRecipe; auditions: typeof auditions; audition: typeof audition; machines: typeof machines; onMachine: typeof onMachine; playOn: typeof onMachineById; songBlocks: typeof songBlocks; compileSong: typeof compileSong; encodeSong: typeof encodeSong; decodeSong: typeof decodeSong; levelSong: typeof levelSong; song: typeof openSong };
+        larksong: { library: typeof library; measure: typeof measure; player: Player; inspect: typeof inspect; levelTrim: typeof levelTrim; targetRms: number; renderCheck: typeof renderCheck; levelStyleTrims: typeof levelStyleTrims; level: typeof level; blocks: typeof blocks; compile: typeof compile; decodeRecipe: typeof decodeRecipe; encodeRecipe: typeof encodeRecipe; rollRecipe: typeof rollRecipe; auditions: typeof auditions; audition: typeof audition; machines: typeof machines; onMachine: typeof onMachine; playOn: typeof onMachineById; songBlocks: typeof songBlocks; compileSong: typeof compileSong; encodeSong: typeof encodeSong; decodeSong: typeof decodeSong; levelSong: typeof levelSong; song: typeof openSong; loadSamples: typeof loadPacks };
     }
 }
-window.larksong = { library, measure, player, inspect, levelTrim, targetRms, renderCheck, levelStyleTrims, level, blocks, compile, decodeRecipe, encodeRecipe, rollRecipe, auditions, audition, machines, onMachine, playOn: onMachineById, songBlocks, compileSong, encodeSong, decodeSong, levelSong, song: openSong };
+window.larksong = { library, measure, player, inspect, levelTrim, targetRms, renderCheck, levelStyleTrims, level, blocks, compile, decodeRecipe, encodeRecipe, rollRecipe, auditions, audition, machines, onMachine, playOn: onMachineById, songBlocks, compileSong, encodeSong, decodeSong, levelSong, song: openSong, loadSamples: loadPacks };

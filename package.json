@@ -2,7 +2,7 @@
   "name": "larksong",
   "private": true,
   "version": "0.1.0",
-  "description": "Tunes synthesized in the browser: a library of code-written tunes and a generator, built into one self-contained HTML file.",
+  "description": "Tunes synthesized in the browser: a library of code-written tunes and a generator, built into one self-contained HTML file, with an optional pack of recorded instruments beside it.",
   "license": "FSL-1.1-ALv2",
   "author": "Jan Ole Suhr",
   "type": "module",

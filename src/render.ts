@@ -2,6 +2,7 @@
 // OfflineAudioContext, for level checks (and later for export).
 
 import { makeMaster, startScore, stepOffset } from "./player.ts";
+import { loadPacks, scorePacks } from "./samples.ts";
 import type { Score } from "./score.ts";
 
 const sampleRate = 44_100;
@@ -15,9 +16,10 @@ export interface Levels {
     jump: number;
 }
 
-/** Renders `passes` loops of a score offline, starting 0.05 s in, and returns the samples. */
+/** Renders `passes` loops of a score offline, starting 0.05 s in, and returns the samples; the sample packs it plays load first (a missing one renders its fallback). */
 export async function renderScore(score: Score, passes = 1): Promise<AudioBuffer>
 {
+    await loadPacks(scorePacks(score));
     const seconds = stepOffset(score, score.bars * score.stepsPerBar * passes);
     const context = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
     startScore(context, score, makeMaster(context), 0.05).schedule(seconds);
