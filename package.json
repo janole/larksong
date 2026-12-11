@@ -12,7 +12,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && cp docs/music-lab/music-lab.html dist/",
     "preview": "vite preview",
     "typecheck": "tsc -p .",
     "lint": "eslint . --cache --cache-strategy content",

@@ -56,6 +56,7 @@ body.playing .play .icon-stop, .tune.on .row-play .icon-stop { display: inline; 
 .now-text { min-width: 0; }
 h2 { margin: 0; font: 400 30px/1.1 var(--serif); }
 .facts { margin: 6px 0 0; color: var(--mist); max-width: 70ch; font-size: 14px; }
+.hint { margin: 4px 0 0; color: var(--lark); font-size: 14px; }
 
 .now-side { display: grid; gap: 8px; justify-items: end; }
 .bar-count { margin: 0; font-variant-numeric: tabular-nums; color: var(--lark); font-size: 14px; min-height: 1.5em; }

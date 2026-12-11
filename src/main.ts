@@ -63,6 +63,7 @@ const ui = {
     play: element("#play", HTMLButtonElement),
     name: element("#now-name", HTMLElement),
     facts: element("#now-facts", HTMLElement),
+    hint: element("#now-hint", HTMLElement),
     bar: element("#now-bar", HTMLElement),
     volume: element("#volume", HTMLInputElement),
     roll: element("#roll", HTMLElement),
@@ -132,6 +133,8 @@ let styleFilter: string | null = null;
 let selected: Score | null = null;
 // The tune in the panel: the one playing, else the one selected.
 let shownInPanel: Score | null = null;
+// Browsers start sound only after a click or key, so a tune opened from a link says how to hear it until the first sound.
+let soundStarted = false;
 const rows = new Map<Score, HTMLTableRowElement>();
 const loaded = loadRatings();
 const ratings = loaded.ratings;
@@ -489,6 +492,7 @@ function toggle(score: Score): void
 function update(): void
 {
     const playing = player.score;
+    if (playing) {soundStarted = true;}
     for (const [score, row] of rows)
     {
         row.classList.toggle("on", score === player.source);
@@ -517,6 +521,7 @@ function update(): void
         ui.facts.textContent = `${shown.style}, ${shown.key}, ${String(shown.tempo)} BPM in ${shown.meter}. ${shown.blurb}`;
         document.title = `${shown.name} · Larksong`;
     }
+    ui.hint.hidden = soundStarted || shown === null;
     if (view === "workshop") {showConsole(shown, playing);}
     showPanelRating(tune);
     showEntryButton();
@@ -533,7 +538,7 @@ function showConsole(shown: Score | null, playing: Score | null): void
     ui.wsPlay.setAttribute("aria-pressed", String(playing !== null));
     ui.wsState.dataset.state = playing ? "play" : "stop";
     ui.wsName.textContent = shown?.name ?? "No tune yet";
-    ui.wsFacts.textContent = shown ? `${shown.style}, ${shown.key}, ${String(shown.tempo)} BPM in ${shown.meter}` : "";
+    ui.wsFacts.textContent = shown ? `${shown.style}, ${shown.key}, ${String(shown.tempo)} BPM in ${shown.meter}${soundStarted ? "" : ". Press Play or Space to listen"}` : "";
     ui.wsFacts.title = shown?.blurb ?? "";
     if (!playing)
     {
