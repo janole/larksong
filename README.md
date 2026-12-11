@@ -14,7 +14,7 @@ The app plays the six tunes from TypeScript modules on a library page, and a rec
 
 ## Working on it
 
-The sources are strict TypeScript modules under `src/`, built with [Vite](https://vite.dev) into a self-contained `dist/index.html` that opens from a file with networking off, and the optional sample pack beside it in `dist/samples/` (copied from `public/samples/`).
+The sources are strict TypeScript modules under `src/`, built with [Vite](https://vite.dev) into a self-contained `dist/index.html` that opens from a file with networking off, the optional sample pack beside it in `dist/samples/` (copied from `public/samples/`), and a copy of the music lab as `dist/music-lab.html`. Every push to `main` publishes `dist/` to GitHub Pages: [janole.github.io/larksong](https://janole.github.io/larksong/), with the music lab at [`music-lab.html`](https://janole.github.io/larksong/music-lab.html).
 
 - Node 22.18 or newer (it runs the TypeScript checks directly) and [pnpm](https://pnpm.io) (the version is pinned in `package.json`; `corepack enable` picks it up). Run `pnpm install` once.
 - `pnpm run dev` serves the page with reloading; `pnpm run build` writes `dist/index.html`.
