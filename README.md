@@ -105,6 +105,21 @@ Setup, scripts, checks, levelling, verdicts and the pull request flow are in
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the module map, data flow and invariants
 - [The music lab](https://janole.github.io/larksong/music-lab.html): the one-file page where it started ([about it](docs/music-lab/README.md))
 
+## How it was made
+
+Larksong is written by AI coding agents in [BotBandit](https://botbandit.dev), a software
+factory. I write the plans: what a feature should do and sound like, split into small work items.
+Each item goes to an agent session in its own git worktree, which builds it, runs the checks,
+opens a pull request and usually merges it too. I answer the questions the agents leave for me when
+a decision is mine to make.
+
+The agents can't hear, so the ear is mine. Every tune in the library, and every rule of the melody
+and song generators that stayed, was kept by listening: I mark tunes keep, maybe or drop in the
+page, export the verdicts and hand them back to the agents (see
+[CONTRIBUTING.md](CONTRIBUTING.md#verdicts-and-the-listening-loop)). The checks are the other
+safety net: strict TypeScript, lint, and a data check that compiles every tune, recipe and song on
+every machine and holds the generators to their rules over many seeds.
+
 ## License
 
 Larksong is licensed under the [Functional Source License, Version 1.1, ALv2 Future
