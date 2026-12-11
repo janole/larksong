@@ -202,6 +202,16 @@ The **reference songs** (`referenceSongs` in `src/songs/index.ts`), one per styl
 - `#song=a.snight-drive.fmidnight-road.kdm.t96.r1` (3:00)
 - `#song=a.stv-thriller.fneon-pursuit.kem.t120.r1` (2:08)
 
+## Tune workshop
+
+The page's **Workshop** (`w`) puts a recipe together by hand or by dice, on the LS-80 console. Each part has a key that rolls it, **style**, **chords** (the progression), **key**, **tempo** and **melody** (`1` to `5`), and a lock under it that keeps it when the tune is rolled, so "this style, anything else" is a lock and a roll. **Roll all** (`x`) rolls every unlocked part; its lamp is lit while one is free, and with every part locked the locks blink instead.
+
+Below them a part is set by hand: a key per style, the chords from a list or one step at a time, sliders for the tempo (within the style's range) and the key's tonic (the mode is the progression's), and for a rolled melody its density and motif. The melody field picks a written melody where one fits the style's meter and the progression, or a seed (base 36, typed or rolled with the dice, which keep the density and motif).
+
+Whatever changes, the rest is mended to fit: a tempo outside a new style's range moves to its nearest end, and a written melody that no longer fits, or a motif not in the new style's meter, gives way to a rolled one. The first visit rolls a tune. A rolled tune plays at its style's trim (see [Generated melodies](#generated-melodies)).
+
+The recipe is in the URL as `#recipe=<link>`; **Copy link** (`c`) copies it, and like any link it waits for Play. A rolled tune takes verdicts like a library tune, and **Library entry** writes a kept one out as a library file with its notes as written, so later generator changes leave it as heard ([`CONTRIBUTING.md`](../CONTRIBUTING.md#verdicts-and-the-listening-loop) says how to add it).
+
 ## Song workshop
 
 The workshop's **Song** tab (or `s`) puts a song together as the tune workshop does a recipe: a key and a lock for the **style**, **form**, **key**, **tempo**, **hook** and **melody** (`1` to `6`), and **Roll all** (`x`) for every unlocked part. Below them: the melody and hook seeds (typed, or rolled with the dice), the form from the style's list, and sliders for the tempo and the tonic (the mode is the form's). The Style panel holds the three synth-pop styles; a test style's link still opens, with no style key lit.
