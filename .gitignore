@@ -6,3 +6,4 @@ coverage/
 .eslintcache
 .env*.local
 **/.*.swp
+docs/media/*.mp4

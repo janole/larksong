@@ -35,7 +35,9 @@ listen in the page, say so in the PR and ask the operator to check it in
 Chrome. The render check (`await larksong.renderCheck()`) and the levelling
 (`await larksong.level()`, which prints the two trim files to paste in) stay
 in the console of the built page as manual steps the operator may run; they
-are never part of a gate. If Larksong becomes a real project, automatic
+are never part of a gate. The one Playwright use is `pnpm run media`, which
+captures the README's screenshots and demo video (see `CONTRIBUTING.md`); the
+operator runs it by hand, agents don't. If Larksong becomes a real project, automatic
 browser and level checks may come back.
 
 A tune or style without a trim plays at trim 1 until it is levelled; never
