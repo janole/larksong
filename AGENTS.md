@@ -27,7 +27,7 @@ sample pack's manifest pins every recording and covers each pack's range, and
 every tune plays in range with each drum machine and each sound the mixer
 offers its tracks.
 
-**No browser tests, for now.** Larksong is private and has one listener, so
+**No browser tests, for now.** Larksong has one listener, so
 nothing in the gate or CI opens a browser, and agents don't start one either:
 no Playwright, no headless Chrome, no browser automation. Rendering audio is
 heavy and heats the operator's laptop. When a change needs a look or a
@@ -44,6 +44,11 @@ A tune or style without a trim plays at trim 1 until it is levelled; never
 set a trim by hand.
 
 For documentation-only changes, do not run the full gate by default.
+
+Setup, the scripts, checking a change by hand in Chrome, the render check,
+levelling, the verdicts format and the sample pack's rebuild are in
+`CONTRIBUTING.md`; it is written for people, and this file adds the rules for
+agents.
 
 ## Project Overview
 
