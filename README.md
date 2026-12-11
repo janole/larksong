@@ -430,3 +430,5 @@ None of them has been heard yet, and none is levelled: they play at trim 1 until
 ## License
 
 [FSL-1.1-ALv2](LICENSE).
+
+The optional sample pack in `public/samples/` is cut from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) by Versilian Studios, released under CC0 1.0.
