@@ -277,7 +277,7 @@ export interface AnalogInstrument {
 /** The SID's waveforms. Noise is pitched: the note sets how fast it changes. */
 export type SidWave = "triangle" | "saw" | "pulse" | "noise";
 
-/** The Commodore 64's SID voice: one waveform through an ADSR, with ring modulation or hard sync against a second oscillator, the multimode filter, and chords as fast arpeggios. */
+/** The C64's SID voice: one waveform through an ADSR, with ring modulation or hard sync against a second oscillator, the multimode filter, and chords as fast arpeggios. */
 export interface SidInstrument {
     kind: "sid";
     level: number;
