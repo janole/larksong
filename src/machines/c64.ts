@@ -1,4 +1,4 @@
-// The Commodore 64's voices: its SID chip's pulse with width sweeps, ring modulation, hard sync,
+// The C64's voices: its SID chip's pulse with width sweeps, ring modulation, hard sync,
 // the resonant filter, chords as fast arpeggios, and drums from noise and falling pitch.
 
 import type { Machine } from "../machine.ts";
@@ -37,7 +37,7 @@ export const c64 = {
 /** The C64 as a machine: the swept pulse lead, every chord as a fast arpeggio, the filtered bass and the noise drums, played nearly dry. */
 export const c64Machine: Machine = {
     id: "c64",
-    name: "Commodore 64",
+    name: "C64",
     blurb: "the SID chip: a pulse lead with its width sweeping, every chord as a fast arpeggio, a filtered bass and noise drums, nearly dry.",
     roomSeconds: 0.8,
     wet: 0.3,

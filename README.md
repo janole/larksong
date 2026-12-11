@@ -317,8 +317,8 @@ A machine plays any tune in the voices of an iconic synth or console. Each track
 | --- | --- | --- | --- | --- | --- |
 | `dx7` DX7 | FM lead | FM electric piano | FM brass, soft | FM bass | the tune's |
 | `juno` Juno-106 | analog lead, an octave down, chorus I | analog brass (figures an octave down), chorus I | analog pad, chorus II | analog bass | the tune's |
-| `genesis` Sega Genesis | FM lead | FM piano | the FM lead, soft | FM bass | FM kick, noise snare and hats |
-| `c64` Commodore 64 | swept pulse | chords as fast arpeggios | the same, softer | filtered pulse | SID drums |
+| `genesis` Genesis | FM lead | FM piano | the FM lead, soft | FM bass | FM kick, noise snare and hats |
+| `c64` C64 | swept pulse | chords as fast arpeggios | the same, softer | filtered pulse | SID drums |
 | `parlour` Parlour | vibraphone | piano (figures on a harp) | choir, "ah" | plucked upright bass | the tune's |
 | `recital` Recital | recorded marimba | recorded grand piano (figures on a recorded harp) | the Parlour's choir | the Parlour's upright bass | the tune's |
 
