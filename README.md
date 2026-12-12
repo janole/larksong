@@ -73,7 +73,7 @@ The workshop's keys and the rules for rolling are in [docs/RECIPES.md](docs/RECI
 
 ## Features
 
-- Six hand-written tunes and recipes in eighteen styles over fifty-six progressions
+- Eleven hand-written tunes and recipes in eighteen styles over fifty-six progressions
 - A seeded melody generator on plain rules: chord tones on strong beats, a form, a motif developed
 - Songs of two to four minutes with an arrangement, a hook, key changes and 1980s production
 - Machines: any tune in the voices of a DX7, Juno-106, Genesis or C64, or modelled acoustic instruments
