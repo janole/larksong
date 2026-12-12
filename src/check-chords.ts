@@ -222,8 +222,8 @@ export function keyChangeProblems(): string[]
     }
 }
 
-// The loops' events as on main before richer chords, voice leading and key changes came: none of them may move.
-const loopsOnMain = "b7fef9d2";
+// The loops' events as on main before richer chords, voice leading and key changes came, plus the five chiptunes after Cloak & Lantern: none of them may move.
+const loopsOnMain = "25659ee3";
 
 /** The chord checks as messages: new symbols, voice leading over `progressions` random progressions, a key change and the loops unchanged; and a line to print. */
 export function chordProblems(progressions: number): { problems: string[]; line: string }
